@@ -19,10 +19,15 @@ type CapturesOfPart<Part> =
     ? { [Key in Name]: Value } & Inner
     : Record<never, never>;
 
-type InferCaptures<Parts extends readonly unknown[]> =
-  (Parts[number] extends never
+type InferredCaptures<Parts extends readonly unknown[]> =
+  Parts[number] extends never
     ? Record<never, never>
-    : UnionToIntersection<CapturesOfPart<Parts[number]>>) & CaptureMap;
+    : UnionToIntersection<CapturesOfPart<Parts[number]>>;
+
+type InferCaptures<Parts extends readonly unknown[]> =
+  InferredCaptures<Parts> extends infer Captures extends CaptureMap
+    ? Captures
+    : never;
 
 function createPattern<Parts extends readonly PatternPart[]>(
   patternKind: PatternKind,

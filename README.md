@@ -79,6 +79,7 @@ const result = await runTransform({
 | `pnpm test` | 단위 및 통합 테스트 |
 | `pnpm test:e2e` | public API E2E 테스트 |
 | `pnpm test:dist` | 빌드된 package export smoke test |
+| `pnpm test:types` | public API 타입 추론 및 오류 계약 검사 |
 | `pnpm test:coverage` | 전체 테스트와 coverage gate |
 | `pnpm build` | 각 package의 ESM과 `.d.ts` 생성 |
 | `pnpm check` | typecheck, coverage, build, dist smoke 순차 실행 |
