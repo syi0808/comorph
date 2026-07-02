@@ -1,6 +1,8 @@
 import {
+  createParentMap,
   createSourceIndex,
   type AstAdapter,
+  type ParentMap,
   type SourceIndex
 } from "@comorph/ast";
 import type {
@@ -17,14 +19,38 @@ export interface MatchResult {
   symbols: Record<string, SemanticReference>;
 }
 
+export type ImportBindingKind = "default" | "named" | "namespace";
+
+export interface ImportBinding {
+  source: string;
+  kind: ImportBindingKind;
+  imported: string | "default" | "*";
+  local: string;
+}
+
 export class SemanticReference {
   constructor(
     readonly name: string,
-    private readonly importedSources: ReadonlySet<string>,
+    private readonly bindings: readonly ImportBinding[],
   ) {}
 
-  importedFrom(source: string): boolean {
-    return this.importedSources.has(source);
+  importedFrom(source: string, imported?: string): boolean {
+    return this.bindings.some((binding) => {
+      if (binding.source !== source) return false;
+      return imported === undefined || binding.imported === imported;
+    });
+  }
+
+  importedAsDefaultFrom(source: string): boolean {
+    return this.bindings.some((binding) => {
+      return binding.source === source && binding.kind === "default";
+    });
+  }
+
+  importedAsNamespaceFrom(source: string): boolean {
+    return this.bindings.some((binding) => {
+      return binding.source === source && binding.kind === "namespace";
+    });
   }
 }
 
@@ -45,6 +71,7 @@ export function findMatches<RawNode>(
 
   const sourceIndex = createSourceIndex(file.source);
   const imports = collectImports(file, parser.ast);
+  const parentMap = createParentMap(file.ast, parser.ast);
   const results: MatchResult[] = [];
 
   for (const node of walk(file.ast, parser.ast)) {
@@ -61,6 +88,7 @@ export function findMatches<RawNode>(
         parser,
         sourceIndex,
         imports,
+        parentMap,
         captures,
         symbols
       })
@@ -79,7 +107,8 @@ interface MatchContext<RawNode> {
   adapter: AstAdapter<RawNode>;
   parser: ParserAdapter<RawNode>;
   sourceIndex: SourceIndex;
-  imports: Map<string, Set<string>>;
+  imports: Map<string, ImportBinding[]>;
+  parentMap: ParentMap<RawNode>;
   captures: CaptureMap;
   symbols: Record<string, SemanticReference>;
 }
@@ -93,6 +122,7 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
     file,
     sourceIndex,
     imports,
+    parentMap,
     captures,
     symbols
   } = context;
@@ -144,7 +174,9 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
     if (expected !== actual || expected === undefined) return false;
     symbols[expected] = new SemanticReference(
       expected,
-      imports.get(expected) ?? new Set(),
+      isShadowed(target, expected, adapter, parentMap)
+        ? []
+        : imports.get(expected) ?? [],
     );
     return true;
   }
@@ -255,21 +287,47 @@ function* walk<RawNode>(
 function collectImports<RawNode>(
   file: SourceFile<RawNode>,
   adapter: AstAdapter<RawNode>,
-): Map<string, Set<string>> {
-  const result = new Map<string, Set<string>>();
+): Map<string, ImportBinding[]> {
+  const result = new Map<string, ImportBinding[]>();
   for (const node of walk(file.ast, adapter)) {
     if (!adapter.isImportDeclaration(node)) continue;
     const source = adapter.importSource(node);
     if (source === undefined) continue;
     for (const specifier of adapter.importSpecifiers(node)) {
       const local = adapter.importSpecifierLocalName?.(specifier);
-      if (local === undefined) continue;
-      const sources = result.get(local) ?? new Set<string>();
-      sources.add(source);
-      result.set(local, sources);
+      const kind = adapter.importSpecifierKind?.(specifier);
+      if (local === undefined || kind === undefined) continue;
+      const imported =
+        kind === "default"
+          ? "default"
+          : kind === "namespace"
+            ? "*"
+            : adapter.importSpecifierImportedName?.(specifier);
+      if (imported === undefined) continue;
+      const bindings = result.get(local) ?? [];
+      bindings.push({ source, kind, imported, local });
+      result.set(local, bindings);
     }
   }
   return result;
+}
+
+function isShadowed<RawNode>(
+  node: RawNode,
+  name: string,
+  adapter: AstAdapter<RawNode>,
+  parentMap: ParentMap<RawNode>,
+): boolean {
+  let ancestor = parentMap.parentOf(node);
+
+  while (ancestor !== undefined) {
+    if (adapter.isProgram(ancestor)) return false;
+    const bindings = adapter.scopeBindings?.(ancestor);
+    if (bindings?.includes(name)) return true;
+    ancestor = parentMap.parentOf(ancestor);
+  }
+
+  return false;
 }
 
 function inferSyntax(path: string): "js" | "jsx" | "ts" | "tsx" {

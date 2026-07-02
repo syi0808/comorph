@@ -66,6 +66,7 @@ export interface AstAdapter<RawNode = unknown> {
   ): "default" | "named" | "namespace" | undefined;
   importSpecifierImportedName?(node: RawNode): string | undefined;
   importSpecifierLocalName?(node: RawNode): string | undefined;
+  scopeBindings?(node: RawNode): readonly string[] | undefined;
   comments?(file: SourceFile<RawNode>): readonly Comment[];
   tokens?(file: SourceFile<RawNode>): readonly Token[];
 }

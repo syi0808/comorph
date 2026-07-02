@@ -246,6 +246,32 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
       return undefined;
     }
     return typeof node.local.name === "string" ? node.local.name : undefined;
+  },
+
+  scopeBindings(node) {
+    if (node.type === "Program" || node.type === "BlockStatement") {
+      if (!Array.isArray(node.body)) return [];
+      return node.body.flatMap(statementBindingNames);
+    }
+
+    if (FUNCTION_TYPES.has(node.type)) {
+      const names = Array.isArray(node.params)
+        ? node.params.flatMap(bindingNames)
+        : [];
+      if (
+        node.type !== "FunctionDeclaration" &&
+        isNode(node.id)
+      ) {
+        names.push(...bindingNames(node.id));
+      }
+      return names;
+    }
+
+    if (node.type === "CatchClause") {
+      return isNode(node.param) ? bindingNames(node.param) : [];
+    }
+
+    return undefined;
   }
 };
 
@@ -288,6 +314,12 @@ const IMPORT_SPECIFIER_TYPES = new Set([
   "ImportSpecifier"
 ]);
 
+const FUNCTION_TYPES = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression"
+]);
+
 function isNode(value: unknown): value is OxcNode {
   return (
     typeof value === "object" &&
@@ -299,4 +331,55 @@ function isNode(value: unknown): value is OxcNode {
 function identifierOrLiteralName(node: OxcNode): string | undefined {
   if (typeof node.name === "string") return node.name;
   return typeof node.value === "string" ? node.value : undefined;
+}
+
+function statementBindingNames(node: unknown): string[] {
+  if (!isNode(node)) return [];
+
+  if (
+    node.type === "FunctionDeclaration" ||
+    node.type === "ClassDeclaration"
+  ) {
+    return isNode(node.id) ? bindingNames(node.id) : [];
+  }
+
+  if (node.type !== "VariableDeclaration" || !Array.isArray(node.declarations)) {
+    return [];
+  }
+
+  return node.declarations.flatMap((declaration) => {
+    return isNode(declaration) && isNode(declaration.id)
+      ? bindingNames(declaration.id)
+      : [];
+  });
+}
+
+function bindingNames(node: OxcNode): string[] {
+  if (node.type === "Identifier") {
+    return typeof node.name === "string" ? [node.name] : [];
+  }
+
+  if (node.type === "RestElement") {
+    return isNode(node.argument) ? bindingNames(node.argument) : [];
+  }
+
+  if (node.type === "AssignmentPattern") {
+    return isNode(node.left) ? bindingNames(node.left) : [];
+  }
+
+  if (node.type === "ArrayPattern" && Array.isArray(node.elements)) {
+    return node.elements.flatMap((element) =>
+      isNode(element) ? bindingNames(element) : [],
+    );
+  }
+
+  if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+    return node.properties.flatMap((property) => {
+      if (!isNode(property)) return [];
+      if (property.type === "RestElement") return bindingNames(property);
+      return isNode(property.value) ? bindingNames(property.value) : [];
+    });
+  }
+
+  return [];
 }

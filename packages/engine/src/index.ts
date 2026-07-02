@@ -2,6 +2,8 @@ export { RuntimeExpressionCapture } from "./capture.js";
 export {
   findMatches,
   SemanticReference,
+  type ImportBinding,
+  type ImportBindingKind,
   type MatchResult
 } from "./matcher.js";
 export {

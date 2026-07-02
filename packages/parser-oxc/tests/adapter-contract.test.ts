@@ -105,6 +105,63 @@ consume(object.plain, object["quoted"], null, false);
     expect(oxcAstAdapter.importSource(parsed.file.ast)).toBeUndefined();
   });
 
+  it("reports bindings declared directly by lexical scopes", () => {
+    const scoped = parser.parse({
+      path: "scope.ts",
+      syntax: "ts",
+      source: `
+        function outer(parameter: unknown) {
+          const local = parameter;
+          {
+            function nested() {}
+            class LocalClass {}
+          }
+        }
+        const arrow = ({ value: renamed = 1, ...rest }, [item]) => item;
+        const named = function internal(...args) {};
+        try {} catch (error) {}
+      `
+    });
+    const scopedNodes = [...walk(scoped.file.ast)];
+    const program = scoped.file.ast;
+    const outer = scopedNodes.find(
+      (item) =>
+        item.type === "FunctionDeclaration" &&
+        (item.id as OxcNode | undefined)?.name === "outer",
+    )!;
+    const arrow = scopedNodes.find(
+      (item) => item.type === "ArrowFunctionExpression",
+    )!;
+    const named = scopedNodes.find(
+      (item) => item.type === "FunctionExpression",
+    )!;
+    const catchClause = scopedNodes.find((item) => item.type === "CatchClause")!;
+    const blocks = scopedNodes.filter((item) => item.type === "BlockStatement");
+
+    expect(oxcAstAdapter.scopeBindings?.(program)).toEqual([
+      "outer",
+      "arrow",
+      "named"
+    ]);
+    expect(oxcAstAdapter.scopeBindings?.(outer)).toEqual(["parameter"]);
+    expect(oxcAstAdapter.scopeBindings?.(blocks[0]!)).toEqual(["local"]);
+    expect(oxcAstAdapter.scopeBindings?.(blocks[1]!)).toEqual([
+      "nested",
+      "LocalClass"
+    ]);
+    expect(oxcAstAdapter.scopeBindings?.(arrow)).toEqual([
+      "renamed",
+      "rest",
+      "item"
+    ]);
+    expect(oxcAstAdapter.scopeBindings?.(named)).toEqual([
+      "args",
+      "internal"
+    ]);
+    expect(oxcAstAdapter.scopeBindings?.(catchClause)).toEqual(["error"]);
+    expect(oxcAstAdapter.scopeBindings?.(node("Identifier"))).toBeUndefined();
+  });
+
   it("provides traversal, kind, spans, and shallow comparison", () => {
     const object = node("ObjectExpression");
     expect(oxcAstAdapter.kind(object)).toBe("ObjectExpression");
