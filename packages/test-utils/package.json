@@ -1,0 +1,19 @@
+{
+  "name": "@comorph/test-utils",
+  "version": "0.1.0",
+  "type": "module",
+  "files": ["dist"],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@comorph/core": "workspace:*",
+    "@comorph/engine": "workspace:*",
+    "@comorph/parser-oxc": "workspace:*",
+    "@comorph/types": "workspace:*"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@comorph/engine",
+  "version": "0.1.0",
+  "type": "module",
+  "files": ["dist"],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@comorph/ast": "workspace:*",
+    "@comorph/core": "workspace:*",
+    "@comorph/edit": "workspace:*",
+    "@comorph/patch": "workspace:*",
+    "@comorph/types": "workspace:*"
+  }
+}

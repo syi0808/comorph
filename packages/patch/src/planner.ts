@@ -1,0 +1,399 @@
+import {
+  getCaptureRuntime,
+  type AstAdapter,
+  type SourceIndex
+} from "@comorph/ast";
+import type {
+  EditCommand,
+  ObjectPathSegment,
+  ObjectPathTrace,
+  RemoveObjectPropertyCommand,
+  SetObjectPropertyCommand
+} from "@comorph/edit";
+import type {
+  Diagnostic,
+  PatchRange,
+  SourceFile,
+  Span
+} from "@comorph/types";
+import type { SourcePatch } from "./patch.js";
+
+export interface PatchPlannerContext<RawNode = unknown> {
+  sourceFile: SourceFile<RawNode>;
+  adapter: AstAdapter<RawNode>;
+  sourceIndex: SourceIndex;
+}
+
+export interface PatchPlan {
+  patches: SourcePatch[];
+  diagnostics: Diagnostic[];
+}
+
+export function planPatches<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  commands: readonly EditCommand[],
+): PatchPlan {
+  const patches: SourcePatch[] = [];
+  const diagnostics: Diagnostic[] = [];
+  const consumed = new Set<EditCommand>();
+  const removals = commands.filter(
+    (command): command is RemoveObjectPropertyCommand =>
+      command.kind === "object.remove-property",
+  );
+  const sets = commands.filter(
+    (command): command is SetObjectPropertyCommand =>
+      command.kind === "object.set-property",
+  );
+
+  for (const set of sets) {
+    if (set.existingTrace !== undefined) {
+      const last = set.existingTrace.segments.at(-1);
+      if (last === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        continue;
+      }
+      const range = nodeRange(context, last.value);
+      const replacement = serializeValue(context, set.value);
+      if (range === undefined || replacement === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        continue;
+      }
+      patches.push({ range, replacement });
+      consumed.add(set);
+      continue;
+    }
+
+    const paired = removals.find((remove) => {
+      if (remove.trace === undefined || consumed.has(remove)) return false;
+      const effective = effectiveRemoval(context.adapter, remove.trace);
+      return (
+        effective !== undefined &&
+        effective.object === set.targetObject &&
+        set.insert === "preserve-order"
+      );
+    });
+
+    if (paired?.trace !== undefined) {
+      const effective = effectiveRemoval(context.adapter, paired.trace);
+      const range =
+        effective === undefined ? undefined : nodeRange(context, effective.property);
+      const value = serializeValue(context, set.value);
+      if (range === undefined || value === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        continue;
+      }
+      const contextRange =
+        effective === undefined
+          ? range
+          : propertyContextRange(context, effective) ?? range;
+      if (containsComment(context.sourceIndex.text(contextRange))) {
+        diagnostics.push(
+          commentDiagnostic(context.sourceFile.path, contextRange),
+        );
+        continue;
+      }
+      patches.push({
+        range,
+        replacement: `${formatPropertyKey(lastPathSegment(set.path))}: ${value}`
+      });
+      consumed.add(paired);
+      consumed.add(set);
+    }
+  }
+
+  for (const command of commands) {
+    if (consumed.has(command)) continue;
+
+    if (command.kind === "object.remove-property") {
+      if (command.trace === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+        continue;
+      }
+      const effective = effectiveRemoval(context.adapter, command.trace);
+      const patch =
+        effective === undefined
+          ? undefined
+          : removalPatch(context, effective);
+      if (patch === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+      } else {
+        const contextRange =
+          effective === undefined
+            ? patch.range
+            : propertyContextRange(context, effective) ?? patch.range;
+        if (containsComment(context.sourceIndex.text(contextRange))) {
+          diagnostics.push(
+            commentDiagnostic(context.sourceFile.path, contextRange),
+          );
+        } else {
+          patches.push(patch);
+        }
+      }
+      continue;
+    }
+
+    if (command.kind === "object.set-property") {
+      const patch = insertionPatch(context, command);
+      if (patch === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+      } else if (containsComment(context.sourceIndex.text(patch.range))) {
+        diagnostics.push(commentDiagnostic(context.sourceFile.path, patch.range));
+      } else {
+        patches.push(patch);
+      }
+      continue;
+    }
+
+    if (command.kind === "node.replace") {
+      const range = command.range ?? captureRange(command.target);
+      const replacement = serializeValue(context, command.value);
+      if (range === undefined || replacement === undefined) {
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, "node replacement"),
+        );
+      } else {
+        patches.push({ range, replacement });
+      }
+      continue;
+    }
+
+    if (command.kind === "node.remove") {
+      const range = command.range ?? captureRange(command.target);
+      if (range === undefined) {
+        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, "node removal"));
+      } else {
+        patches.push({ range, replacement: "" });
+      }
+    }
+  }
+
+  if (diagnostics.length > 0) return { patches: [], diagnostics };
+  return { patches, diagnostics };
+}
+
+function propertyContextRange<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  segment: ObjectPathSegment,
+): PatchRange | undefined {
+  const members = context.adapter.objectMembers(segment.object as RawNode);
+  const index = members.findIndex((member) => member.node === segment.property);
+  const property = nodeRange(context, segment.property);
+  if (index < 0 || property === undefined) return undefined;
+
+  const previous = members[index - 1];
+  if (previous !== undefined) {
+    const previousRange = nodeRange(context, previous.node);
+    return previousRange === undefined
+      ? undefined
+      : { start: previousRange.end, end: property.end };
+  }
+
+  const objectRange = nodeRange(context, segment.object);
+  return objectRange === undefined
+    ? undefined
+    : { start: objectRange.start + 1, end: property.end };
+}
+
+function effectiveRemoval<RawNode>(
+  adapter: AstAdapter<RawNode>,
+  trace: ObjectPathTrace,
+): ObjectPathSegment | undefined {
+  let index = trace.segments.length - 1;
+  let effective = trace.segments[index];
+
+  while (effective !== undefined && index > 0) {
+    if (adapter.objectMembers(effective.object as RawNode).length !== 1) break;
+    index -= 1;
+    effective = trace.segments[index];
+  }
+  return effective;
+}
+
+function removalPatch<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  segment: ObjectPathSegment,
+): SourcePatch | undefined {
+  const members = context.adapter.objectMembers(segment.object as RawNode);
+  const index = members.findIndex((member) => member.node === segment.property);
+  if (index < 0) return undefined;
+
+  const target = nodeRange(context, segment.property);
+  if (target === undefined) return undefined;
+  if (members.length === 1) return { range: target, replacement: "" };
+
+  const next = members[index + 1];
+  if (next !== undefined) {
+    const nextRange = nodeRange(context, next.node);
+    if (nextRange === undefined) return undefined;
+    return {
+      range: { start: target.start, end: nextRange.start },
+      replacement: ""
+    };
+  }
+
+  const previous = members[index - 1];
+  if (previous === undefined) return undefined;
+  const previousRange = nodeRange(context, previous.node);
+  if (previousRange === undefined) return undefined;
+  return {
+    range: { start: previousRange.end, end: target.end },
+    replacement: ""
+  };
+}
+
+function insertionPatch<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  command: SetObjectPropertyCommand,
+): SourcePatch | undefined {
+  const objectNode = command.targetObject as RawNode | undefined;
+  if (objectNode === undefined || !context.adapter.isObjectExpression(objectNode)) {
+    return undefined;
+  }
+  const objectRange = nodeRange(context, objectNode);
+  const value = serializeValue(context, command.value);
+  if (objectRange === undefined || value === undefined) return undefined;
+
+  const key = formatPropertyKey(lastPathSegment(command.path));
+  const property = `${key}: ${value}`;
+  const members = context.adapter.objectMembers(objectNode);
+  const open = objectRange.start;
+  const close = objectRange.end - 1;
+  const objectText = context.sourceIndex.text(objectRange);
+  const multiline = objectText.includes("\n");
+
+  if (members.length === 0) {
+    const range = { start: open + 1, end: close };
+    if (!multiline) return { range, replacement: ` ${property} ` };
+    const closingIndent = indentationAt(context.sourceIndex, close);
+    return {
+      range,
+      replacement: `\n${closingIndent}  ${property}\n${closingIndent}`
+    };
+  }
+
+  if (command.insert === "first") {
+    const first = members[0];
+    if (first === undefined) return undefined;
+    const firstRange = nodeRange(context, first.node);
+    if (firstRange === undefined) return undefined;
+    return {
+      range: { start: firstRange.start, end: firstRange.start },
+      replacement: multiline
+        ? `${property},\n${indentationAt(context.sourceIndex, firstRange.start)}`
+        : `${property}, `
+    };
+  }
+
+  const last = members.at(-1);
+  if (last === undefined) return undefined;
+  const lastRange = nodeRange(context, last.node);
+  if (lastRange === undefined) return undefined;
+  const tailRange = { start: lastRange.end, end: close };
+  const tail = context.sourceIndex.text(tailRange);
+  const hadTrailingComma = /^\s*,/.test(tail);
+
+  if (!multiline) {
+    const closingSpace = /\s$/.test(tail) ? " " : "";
+    return {
+      range: tailRange,
+      replacement: `, ${property}${hadTrailingComma ? "," : ""}${closingSpace}`
+    };
+  }
+
+  const memberIndent = indentationAt(context.sourceIndex, lastRange.start);
+  const closingIndent = indentationAt(context.sourceIndex, close);
+  return {
+    range: tailRange,
+    replacement:
+      `,\n${memberIndent}${property}${hadTrailingComma ? "," : ""}` +
+      `\n${closingIndent}`
+  };
+}
+
+function serializeValue<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  value: unknown,
+): string | undefined {
+  if (value === null) return "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+
+  if (typeof value === "object" && value !== null) {
+    const taken = value as { valueForAssignment?: () => unknown };
+    if (typeof taken.valueForAssignment === "function") {
+      return serializeValue(context, taken.valueForAssignment());
+    }
+
+    const capture = value as {
+      span?: () => Span | undefined;
+      raw?: () => unknown;
+    };
+    if (typeof capture.span === "function") {
+      const runtime = getCaptureRuntime<unknown>(value);
+      const span = capture.span();
+      if (runtime !== undefined && span !== undefined) {
+        return runtime.sourceIndex.text(runtime.sourceIndex.toPatchRange(span));
+      }
+      if (span !== undefined && typeof capture.raw === "function") {
+        const range = context.sourceIndex.toPatchRange(span);
+        return context.sourceIndex.text(range);
+      }
+    }
+  }
+  return undefined;
+}
+
+function captureRange(target: unknown): PatchRange | undefined {
+  if (typeof target !== "object" || target === null) return undefined;
+  const capture = target as { span?: () => Span | undefined };
+  const runtime = getCaptureRuntime<unknown>(target);
+  const span = capture.span?.();
+  return runtime !== undefined && span !== undefined
+    ? runtime.sourceIndex.toPatchRange(span)
+    : undefined;
+}
+
+function nodeRange<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  node: unknown,
+): PatchRange | undefined {
+  const span = context.adapter.span(node as RawNode);
+  return span === undefined ? undefined : context.sourceIndex.toPatchRange(span);
+}
+
+function indentationAt(index: SourceIndex, offset: number): string {
+  return index.text({ start: index.lineStart(offset), end: offset });
+}
+
+function formatPropertyKey(key: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+}
+
+function lastPathSegment(path: string): string {
+  return path.split(".").at(-1) ?? path;
+}
+
+function containsComment(source: string): boolean {
+  return source.includes("//") || source.includes("/*");
+}
+
+function missingSpanDiagnostic(file: string, subject: string): Diagnostic {
+  return {
+    code: "patch.missing-span",
+    severity: "review",
+    file,
+    message: `A source span is missing for ${subject}; no changes were applied.`,
+    confidence: "needs-review"
+  };
+}
+
+function commentDiagnostic(file: string, range: PatchRange): Diagnostic {
+  return {
+    code: "patch.comment-sensitive",
+    severity: "review",
+    file,
+    range,
+    message: "The edit touches a comment-sensitive range; no changes were applied.",
+    confidence: "needs-review"
+  };
+}

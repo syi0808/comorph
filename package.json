@@ -1,0 +1,37 @@
+{
+  "name": "comorph-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.4.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "corepack pnpm typecheck && corepack pnpm test:coverage && corepack pnpm build && corepack pnpm test:dist",
+    "test": "vitest run --project unit --project integration",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "vitest run --project e2e",
+    "test:dist": "node scripts/smoke-dist.mjs",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@comorph/ast": "workspace:*",
+    "@comorph/core": "workspace:*",
+    "@comorph/domain-object": "workspace:*",
+    "@comorph/edit": "workspace:*",
+    "@comorph/engine": "workspace:*",
+    "@comorph/parser-oxc": "workspace:*",
+    "@comorph/patch": "workspace:*",
+    "@comorph/pattern": "workspace:*",
+    "@comorph/test-utils": "workspace:*",
+    "@comorph/types": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "4.1.9",
+    "comorph": "workspace:*",
+    "typescript": "6.0.3",
+    "tsdown": "0.22.3",
+    "vitest": "4.1.9"
+  }
+}

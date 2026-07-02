@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "forceConsistentCasingInFileNames": true,
+    "verbatimModuleSyntax": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "skipLibCheck": true,
+    "paths": {
+      "comorph": ["./packages/comorph/src/index.ts"],
+      "@comorph/ast": ["./packages/ast/src/index.ts"],
+      "@comorph/core": ["./packages/core/src/index.ts"],
+      "@comorph/domain-object": ["./packages/domain-object/src/index.ts"],
+      "@comorph/edit": ["./packages/edit/src/index.ts"],
+      "@comorph/engine": ["./packages/engine/src/index.ts"],
+      "@comorph/parser-oxc": ["./packages/parser-oxc/src/index.ts"],
+      "@comorph/patch": ["./packages/patch/src/index.ts"],
+      "@comorph/pattern": ["./packages/pattern/src/index.ts"],
+      "@comorph/test-utils": ["./packages/test-utils/src/index.ts"],
+      "@comorph/types": ["./packages/types/src/index.ts"]
+    }
+  }
+}
