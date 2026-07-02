@@ -7,14 +7,18 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "turbo run build",
     "check": "corepack pnpm typecheck && corepack pnpm test:coverage && corepack pnpm build && corepack pnpm test:dist",
-    "test": "vitest run --project unit --project integration",
+    "test": "turbo run test",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run --project e2e",
     "test:dist": "node scripts/smoke-dist.mjs",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "devDependencies": {
     "@comorph/ast": "workspace:*",
@@ -33,6 +37,7 @@
     "oxfmt": "^0.57.0",
     "oxlint": "^1.72.0",
     "tsdown": "0.22.3",
+    "turbo": "^2.10.2",
     "typescript": "6.0.3",
     "vitest": "4.1.9"
   }
