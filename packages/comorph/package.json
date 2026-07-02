@@ -4,6 +4,10 @@
   "type": "module",
   "files": ["dist"],
   "sideEffects": false,
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest --passWithNoTests"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

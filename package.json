@@ -9,7 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "check": "corepack pnpm typecheck && corepack pnpm test:coverage && corepack pnpm build && corepack pnpm test:dist",
-    "test": "turbo run test",
+    "test": "corepack pnpm --recursive test",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run --project e2e",
     "test:dist": "node scripts/smoke-dist.mjs",
