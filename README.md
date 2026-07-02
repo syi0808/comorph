@@ -74,6 +74,7 @@ const result = await runTransform({
 
 | 명령 | 역할 |
 | --- | --- |
+| `pnpm bench` | [jscodeshift 비교 벤치마크](./bench/README.md) |
 | `pnpm typecheck` | strict TypeScript 검사 |
 | `pnpm test` | 단위 및 통합 테스트 |
 | `pnpm test:e2e` | public API E2E 테스트 |
