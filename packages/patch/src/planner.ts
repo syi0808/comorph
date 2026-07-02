@@ -10,12 +10,7 @@ import type {
   RemoveObjectPropertyCommand,
   SetObjectPropertyCommand
 } from "@comorph/edit";
-import type {
-  Diagnostic,
-  PatchRange,
-  SourceFile,
-  Span
-} from "@comorph/types";
+import type { Diagnostic, PatchRange, SourceFile, Span } from "@comorph/types";
 import type { SourcePatch } from "./patch.js";
 
 export interface PatchPlannerContext<RawNode = unknown> {
@@ -31,31 +26,35 @@ export interface PatchPlan {
 
 export function planPatches<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  commands: readonly EditCommand[],
+  commands: readonly EditCommand[]
 ): PatchPlan {
   const patches: SourcePatch[] = [];
   const diagnostics: Diagnostic[] = [];
   const consumed = new Set<EditCommand>();
   const removals = commands.filter(
     (command): command is RemoveObjectPropertyCommand =>
-      command.kind === "object.remove-property",
+      command.kind === "object.remove-property"
   );
   const sets = commands.filter(
     (command): command is SetObjectPropertyCommand =>
-      command.kind === "object.set-property",
+      command.kind === "object.set-property"
   );
 
   for (const set of sets) {
     if (set.existingTrace !== undefined) {
       const last = set.existingTrace.segments.at(-1);
       if (last === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, set.path)
+        );
         continue;
       }
       const range = nodeRange(context, last.value);
       const replacement = serializeValue(context, set.value);
       if (range === undefined || replacement === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, set.path)
+        );
         continue;
       }
       patches.push({ range, replacement });
@@ -76,19 +75,23 @@ export function planPatches<RawNode>(
     if (paired?.trace !== undefined) {
       const effective = effectiveRemoval(context.adapter, paired.trace);
       const range =
-        effective === undefined ? undefined : nodeRange(context, effective.property);
+        effective === undefined
+          ? undefined
+          : nodeRange(context, effective.property);
       const value = serializeValue(context, set.value);
       if (range === undefined || value === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, set.path)
+        );
         continue;
       }
       const contextRange =
         effective === undefined
           ? range
-          : propertyContextRange(context, effective) ?? range;
+          : (propertyContextRange(context, effective) ?? range);
       if (containsComment(context.sourceIndex.text(contextRange))) {
         diagnostics.push(
-          commentDiagnostic(context.sourceFile.path, contextRange),
+          commentDiagnostic(context.sourceFile.path, contextRange)
         );
         continue;
       }
@@ -106,24 +109,26 @@ export function planPatches<RawNode>(
 
     if (command.kind === "object.remove-property") {
       if (command.trace === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, command.path)
+        );
         continue;
       }
       const effective = effectiveRemoval(context.adapter, command.trace);
       const patch =
-        effective === undefined
-          ? undefined
-          : removalPatch(context, effective);
+        effective === undefined ? undefined : removalPatch(context, effective);
       if (patch === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, command.path)
+        );
       } else {
         const contextRange =
           effective === undefined
             ? patch.range
-            : propertyContextRange(context, effective) ?? patch.range;
+            : (propertyContextRange(context, effective) ?? patch.range);
         if (containsComment(context.sourceIndex.text(contextRange))) {
           diagnostics.push(
-            commentDiagnostic(context.sourceFile.path, contextRange),
+            commentDiagnostic(context.sourceFile.path, contextRange)
           );
         } else {
           patches.push(patch);
@@ -135,9 +140,13 @@ export function planPatches<RawNode>(
     if (command.kind === "object.set-property") {
       const patch = insertionPatch(context, command);
       if (patch === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, command.path));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, command.path)
+        );
       } else if (containsComment(context.sourceIndex.text(patch.range))) {
-        diagnostics.push(commentDiagnostic(context.sourceFile.path, patch.range));
+        diagnostics.push(
+          commentDiagnostic(context.sourceFile.path, patch.range)
+        );
       } else {
         patches.push(patch);
       }
@@ -149,7 +158,7 @@ export function planPatches<RawNode>(
       const replacement = serializeValue(context, command.value);
       if (range === undefined || replacement === undefined) {
         diagnostics.push(
-          missingSpanDiagnostic(context.sourceFile.path, "node replacement"),
+          missingSpanDiagnostic(context.sourceFile.path, "node replacement")
         );
       } else {
         patches.push({ range, replacement });
@@ -160,7 +169,9 @@ export function planPatches<RawNode>(
     if (command.kind === "node.remove") {
       const range = command.range ?? captureRange(command.target);
       if (range === undefined) {
-        diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, "node removal"));
+        diagnostics.push(
+          missingSpanDiagnostic(context.sourceFile.path, "node removal")
+        );
       } else {
         patches.push({ range, replacement: "" });
       }
@@ -173,7 +184,7 @@ export function planPatches<RawNode>(
 
 function propertyContextRange<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  segment: ObjectPathSegment,
+  segment: ObjectPathSegment
 ): PatchRange | undefined {
   const members = context.adapter.objectMembers(segment.object as RawNode);
   const index = members.findIndex((member) => member.node === segment.property);
@@ -196,7 +207,7 @@ function propertyContextRange<RawNode>(
 
 function effectiveRemoval<RawNode>(
   adapter: AstAdapter<RawNode>,
-  trace: ObjectPathTrace,
+  trace: ObjectPathTrace
 ): ObjectPathSegment | undefined {
   let index = trace.segments.length - 1;
   let effective = trace.segments[index];
@@ -211,7 +222,7 @@ function effectiveRemoval<RawNode>(
 
 function removalPatch<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  segment: ObjectPathSegment,
+  segment: ObjectPathSegment
 ): SourcePatch | undefined {
   const members = context.adapter.objectMembers(segment.object as RawNode);
   const index = members.findIndex((member) => member.node === segment.property);
@@ -243,10 +254,13 @@ function removalPatch<RawNode>(
 
 function insertionPatch<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  command: SetObjectPropertyCommand,
+  command: SetObjectPropertyCommand
 ): SourcePatch | undefined {
   const objectNode = command.targetObject as RawNode | undefined;
-  if (objectNode === undefined || !context.adapter.isObjectExpression(objectNode)) {
+  if (
+    objectNode === undefined ||
+    !context.adapter.isObjectExpression(objectNode)
+  ) {
     return undefined;
   }
   const objectRange = nodeRange(context, objectNode);
@@ -312,11 +326,12 @@ function insertionPatch<RawNode>(
 
 function serializeValue<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  value: unknown,
+  value: unknown
 ): string | undefined {
   if (value === null) return "null";
   if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "number" || typeof value === "boolean")
+    return String(value);
 
   if (typeof value === "object" && value !== null) {
     const taken = value as { valueForAssignment?: () => unknown };
@@ -332,11 +347,21 @@ function serializeValue<RawNode>(
       const runtime = getCaptureRuntime<unknown>(value);
       const span = capture.span();
       if (runtime !== undefined && span !== undefined) {
-        return runtime.sourceIndex.text(runtime.sourceIndex.toPatchRange(span));
+        try {
+          return runtime.sourceIndex.text(
+            runtime.sourceIndex.toPatchRange(span)
+          );
+        } catch {
+          return undefined;
+        }
       }
       if (span !== undefined && typeof capture.raw === "function") {
-        const range = context.sourceIndex.toPatchRange(span);
-        return context.sourceIndex.text(range);
+        try {
+          const range = context.sourceIndex.toPatchRange(span);
+          return context.sourceIndex.text(range);
+        } catch {
+          return undefined;
+        }
       }
     }
   }
@@ -347,19 +372,31 @@ function captureRange(target: unknown): PatchRange | undefined {
   if (typeof target !== "object" || target === null) return undefined;
   const capture = target as { span?: () => Span | undefined };
   const runtime = getCaptureRuntime<unknown>(target);
-  const span = capture.span?.();
-  return runtime !== undefined && span !== undefined
-    ? runtime.sourceIndex.toPatchRange(span)
-    : undefined;
+  try {
+    const span = capture.span?.();
+    return runtime !== undefined && span !== undefined
+      ? runtime.sourceIndex.toPatchRange(span)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-function nodeRange<RawNode>(
+export function tryNodeRange<RawNode>(
   context: PatchPlannerContext<RawNode>,
-  node: unknown,
+  node: unknown
 ): PatchRange | undefined {
-  const span = context.adapter.span(node as RawNode);
-  return span === undefined ? undefined : context.sourceIndex.toPatchRange(span);
+  try {
+    const span = context.adapter.span(node as RawNode);
+    return span === undefined
+      ? undefined
+      : context.sourceIndex.toPatchRange(span);
+  } catch {
+    return undefined;
+  }
 }
+
+const nodeRange = tryNodeRange;
 
 function indentationAt(index: SourceIndex, offset: number): string {
   return index.text({ start: index.lineStart(offset), end: offset });
@@ -393,7 +430,8 @@ function commentDiagnostic(file: string, range: PatchRange): Diagnostic {
     severity: "review",
     file,
     range,
-    message: "The edit touches a comment-sensitive range; no changes were applied.",
+    message:
+      "The edit touches a comment-sensitive range; no changes were applied.",
     confidence: "needs-review"
   };
 }

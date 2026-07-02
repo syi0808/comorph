@@ -1,6 +1,7 @@
 export { applyPatches } from "./apply.js";
 export {
   planPatches,
+  tryNodeRange,
   type PatchPlan,
   type PatchPlannerContext
 } from "./planner.js";

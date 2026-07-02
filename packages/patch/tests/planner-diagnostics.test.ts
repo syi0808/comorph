@@ -1,4 +1,8 @@
-import { createSourceIndex, type AstAdapter } from "@comorph/ast";
+import {
+  captureRuntime,
+  createSourceIndex,
+  type AstAdapter
+} from "@comorph/ast";
 import { planPatches } from "@comorph/patch";
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +21,41 @@ describe("patch planner diagnostics", () => {
           path: "missing",
           target: {}
         }
-      ],
+      ]
+    );
+    expect(plan.patches).toEqual([]);
+    expect(plan.diagnostics[0]?.code).toBe("patch.missing-span");
+  });
+
+  it("turns an invalid UTF-8 capture span into a diagnostic", () => {
+    const sourceFile = { path: "input.ts", source: "é", ast: {} };
+    const sourceIndex = createSourceIndex(sourceFile.source);
+    const target = {
+      [captureRuntime]: {
+        adapter: {} as AstAdapter<object>,
+        sourceIndex
+      },
+      span: () => ({ start: 1, end: 2, unit: "utf8-byte" as const })
+    };
+
+    expect(() =>
+      planPatches(
+        {
+          sourceFile,
+          adapter: {} as AstAdapter<object>,
+          sourceIndex
+        },
+        [{ kind: "node.replace", target, value: 1 }]
+      )
+    ).not.toThrow();
+
+    const plan = planPatches(
+      {
+        sourceFile,
+        adapter: {} as AstAdapter<object>,
+        sourceIndex
+      },
+      [{ kind: "node.replace", target, value: 1 }]
     );
     expect(plan.patches).toEqual([]);
     expect(plan.diagnostics[0]?.code).toBe("patch.missing-span");

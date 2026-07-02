@@ -14,11 +14,7 @@ import {
   withEditSession
 } from "@comorph/edit";
 import { applyPatches, planPatches, type SourcePatch } from "@comorph/patch";
-import type {
-  CaptureMap,
-  Diagnostic,
-  DiagnosticInput
-} from "@comorph/types";
+import type { CaptureMap, Diagnostic, DiagnosticInput } from "@comorph/types";
 import { findMatches } from "./matcher.js";
 import type { ParserAdapter } from "./runtime-context.js";
 
@@ -44,7 +40,7 @@ export interface RunFileResult {
 }
 
 export async function runTransform<RawNode>(
-  options: RunTransformOptions<RawNode>,
+  options: RunTransformOptions<RawNode>
 ): Promise<RunTransformResult> {
   const registry = new TransformRegistry();
   options.transform.setup(createCodemodContext(registry));
@@ -73,14 +69,18 @@ export async function runTransform<RawNode>(
 
     for (const registered of registry.transforms) {
       if (!registered.acceptsPath(input.path)) continue;
-      const matches = findMatches(parsed.file, options.parser, registered.pattern);
+      const matches = findMatches(
+        parsed.file,
+        options.parser,
+        registered.pattern
+      );
 
       for (const match of matches) {
         const whereContext = { ...match.symbols, ...match.captures };
         let passes = false;
         try {
           passes = registered.predicates.every((predicate) =>
-            predicate(whereContext),
+            predicate(whereContext)
           );
         } catch (error) {
           diagnostics.push(internalError(error, input.path));
@@ -94,7 +94,7 @@ export async function runTransform<RawNode>(
         try {
           withEditSession(session, () => {
             registered.transform(
-              createEditContext(match.captures, registry, input.path),
+              createEditContext(match.captures, registry, input.path)
             );
           });
         } catch (error) {
@@ -107,14 +107,20 @@ export async function runTransform<RawNode>(
           continue;
         }
 
-        const plan = planPatches(
-          {
-            sourceFile: parsed.file,
-            adapter: options.parser.ast,
-            sourceIndex
-          },
-          session.commit(),
-        );
+        let plan;
+        try {
+          plan = planPatches(
+            {
+              sourceFile: parsed.file,
+              adapter: options.parser.ast,
+              sourceIndex
+            },
+            session.commit()
+          );
+        } catch (error) {
+          diagnostics.push(internalError(error, input.path));
+          continue;
+        }
         diagnostics.push(...plan.diagnostics);
         patches.push(...plan.patches);
       }
@@ -144,7 +150,7 @@ export async function runTransform<RawNode>(
 function createEditContext(
   captures: CaptureMap,
   registry: TransformRegistry,
-  file: string,
+  file: string
 ): CaptureMap {
   return {
     ...captures,
@@ -165,8 +171,8 @@ function createEditContext(
             confidence: input.confidence ?? "needs-review",
             ...input
           },
-          file,
-        ),
+          file
+        )
       );
     }
   };
@@ -175,7 +181,7 @@ function createEditContext(
 function toDiagnostic(
   severity: Diagnostic["severity"],
   reason: unknown,
-  file: string,
+  file: string
 ): Diagnostic {
   if (isDiagnosticInput(reason)) {
     return withFile(
@@ -186,7 +192,7 @@ function toDiagnostic(
           (severity === "failed" ? "unsafe" : "needs-review"),
         ...reason
       },
-      file,
+      file
     );
   }
   return {

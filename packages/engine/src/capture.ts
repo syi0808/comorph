@@ -1,5 +1,6 @@
 import {
   captureRuntime,
+  getCaptureRuntime,
   type RuntimeCaptureCarrier,
   type RuntimeCaptureData
 } from "@comorph/ast";
@@ -12,7 +13,9 @@ import type {
 } from "@comorph/types";
 
 export class RuntimeExpressionCapture<RawNode>
-  implements ExpressionCapture<RawNode>, ObjectLikeCapture<RawNode>,
+  implements
+    ExpressionCapture<RawNode>,
+    ObjectLikeCapture<RawNode>,
     RuntimeCaptureCarrier<RawNode>
 {
   readonly objectLikeBrand = true as const;
@@ -21,7 +24,7 @@ export class RuntimeExpressionCapture<RawNode>
   constructor(
     readonly node: RawNode,
     readonly file: SourceFile<RawNode>,
-    runtime: RuntimeCaptureData<RawNode>,
+    runtime: RuntimeCaptureData<RawNode>
   ) {
     this[captureRuntime] = runtime;
   }
@@ -47,17 +50,24 @@ export class RuntimeExpressionCapture<RawNode>
   }
 
   structurallyEquals(other: ExpressionCapture<RawNode>): boolean {
+    const ownRuntime = this[captureRuntime];
+    const otherRuntime = getCaptureRuntime<RawNode>(other);
     const ownSpan = this.span();
     const otherSpan = other.span();
     if (ownSpan === undefined || otherSpan === undefined) {
       return this.node === other.node;
     }
-    const ownRange = this[captureRuntime].sourceIndex.toPatchRange(ownSpan);
-    return (
-      this[captureRuntime].sourceIndex.text(ownRange) ===
-      this[captureRuntime].sourceIndex.text(
-        this[captureRuntime].sourceIndex.toPatchRange(otherSpan),
-      )
-    );
+    if (otherRuntime === undefined) return false;
+
+    try {
+      const ownRange = ownRuntime.sourceIndex.toPatchRange(ownSpan);
+      const otherRange = otherRuntime.sourceIndex.toPatchRange(otherSpan);
+      return (
+        ownRuntime.sourceIndex.text(ownRange) ===
+        otherRuntime.sourceIndex.text(otherRange)
+      );
+    } catch {
+      return false;
+    }
   }
 }

@@ -1,10 +1,4 @@
-import {
-  call,
-  capture,
-  codemod,
-  createOxcParser,
-  runTransform
-} from "comorph";
+import { call, capture, codemod, createOxcParser, runTransform } from "comorph";
 import { describe, expect, it } from "vitest";
 
 const source = "target(1);\n";
@@ -72,10 +66,49 @@ describe("engine control flow and diagnostics", () => {
         })
         .edit(() => {});
     });
-    expect((await run(editFailure)).diagnostics[0]?.message).toBe("edit exploded");
-    expect((await run(predicateFailure)).diagnostics[0]?.message).toBe(
-      "predicate exploded",
+    expect((await run(editFailure)).diagnostics[0]?.message).toBe(
+      "edit exploded"
     );
+    expect((await run(predicateFailure)).diagnostics[0]?.message).toBe(
+      "predicate exploded"
+    );
+  });
+
+  it("continues with later files after an unexpected planning error", async () => {
+    const transform = codemod("planning-error", ({ files }) => {
+      files
+        .ts()
+        .find(call`target(${capture("value")})`)
+        .edit(({ value }) => {
+          value.replaceWith(
+            value.file.path === "broken.ts"
+              ? {
+                  valueForAssignment() {
+                    throw new Error("planning exploded");
+                  }
+                }
+              : 2
+          );
+        });
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        { path: "broken.ts", source },
+        { path: "valid.ts", source }
+      ]
+    });
+
+    expect(result.files.map((file) => file.output)).toEqual([
+      source,
+      "target(2);\n"
+    ]);
+    expect(result.diagnostics[0]).toMatchObject({
+      code: "engine.internal-error",
+      file: "broken.ts",
+      message: "planning exploded"
+    });
   });
 
   it("does not execute transforms on parse failures", async () => {
