@@ -1,10 +1,4 @@
-import {
-  call,
-  capture,
-  codemod,
-  object,
-  policy
-} from "comorph";
+import { call, capture, codemod, object, policy } from "comorph";
 import { runFixture } from "@comorph/test-utils";
 import { describe, expect, it } from "vitest";
 
@@ -14,7 +8,7 @@ describe("public API E2E", () => {
       files
         .ts()
         .use(policy.balanced)
-        .find(call`defineConfig(${capture.objectLike("config")})`)
+        .find(call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`)
         .where(({ defineConfig }) => defineConfig.importedFrom("vite"))
         .edit(({ config }) => {
           const editor = object(config);
@@ -43,7 +37,7 @@ export default defineConfig({
   },
   helloWorld: true,
 });
-`
+`,
     });
 
     expect(result.files[0]?.output).toBe(`import { defineConfig } from "vite";
@@ -72,12 +66,12 @@ export default defineConfig({
       parser: createOxcParser(),
       files: [
         { path: "a.ts", source: "configure({});\n" },
-        { path: "b.ts", source: "other({});\n" }
-      ]
+        { path: "b.ts", source: "other({});\n" },
+      ],
     });
     expect(result.files.map((file) => file.output)).toEqual([
       "configure({ version: 2 });\n",
-      "other({});\n"
+      "other({});\n",
     ]);
   });
 });

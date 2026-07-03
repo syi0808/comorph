@@ -1,9 +1,5 @@
 import { createSourceIndex } from "@comorph/ast";
-import {
-  createCodemodContext,
-  TransformRegistry,
-  type CodemodModule
-} from "@comorph/core";
+import { createCodemodContext, TransformRegistry, type CodemodModule } from "@comorph/core";
 import {
   EditSession,
   FailEditSignal,
@@ -11,7 +7,7 @@ import {
   ReviewEditSignal,
   signalToDiagnostic,
   SkipEditSignal,
-  withEditSession
+  withEditSession,
 } from "@comorph/edit";
 import { applyPatches, planPatches, type SourcePatch } from "@comorph/patch";
 import type { CaptureMap, Diagnostic, DiagnosticInput } from "@comorph/types";
@@ -40,7 +36,7 @@ export interface RunFileResult {
 }
 
 export async function runTransform<RawNode>(
-  options: RunTransformOptions<RawNode>
+  options: RunTransformOptions<RawNode>,
 ): Promise<RunTransformResult> {
   const registry = new TransformRegistry();
   options.transform.setup(createCodemodContext(registry));
@@ -51,7 +47,7 @@ export async function runTransform<RawNode>(
     const parsed = options.parser.parse({
       path: input.path,
       source: input.source,
-      syntax: inferSyntax(input.path)
+      syntax: inferSyntax(input.path),
     });
     diagnostics.push(...parsed.diagnostics);
     if (parsed.diagnostics.some((item) => item.severity === "failed")) {
@@ -59,7 +55,7 @@ export async function runTransform<RawNode>(
         path: input.path,
         source: input.source,
         output: input.source,
-        changed: false
+        changed: false,
       });
       continue;
     }
@@ -69,19 +65,16 @@ export async function runTransform<RawNode>(
 
     for (const registered of registry.transforms) {
       if (!registered.acceptsPath(input.path)) continue;
-      const matches = findMatches(
-        parsed.file,
-        options.parser,
-        registered.pattern
-      );
+      const matches = findMatches(parsed.file, options.parser, registered.pattern);
 
       for (const match of matches) {
-        const whereContext = { ...match.symbols, ...match.captures };
+        const whereContext = {
+          symbols: match.symbols,
+          ...match.captures,
+        };
         let passes = false;
         try {
-          passes = registered.predicates.every((predicate) =>
-            predicate(whereContext)
-          );
+          passes = registered.predicates.every((predicate) => predicate(whereContext));
         } catch (error) {
           diagnostics.push(internalError(error, input.path));
           continue;
@@ -93,9 +86,7 @@ export async function runTransform<RawNode>(
         const session = new EditSession();
         try {
           withEditSession(session, () => {
-            registered.transform(
-              createEditContext(match.captures, registry, input.path)
-            );
+            registered.transform(createEditContext(match.captures, registry, input.path));
           });
         } catch (error) {
           session.rollback();
@@ -113,9 +104,9 @@ export async function runTransform<RawNode>(
             {
               sourceFile: parsed.file,
               adapter: options.parser.ast,
-              sourceIndex
+              sourceIndex,
             },
-            session.commit()
+            session.commit(),
           );
         } catch (error) {
           diagnostics.push(internalError(error, input.path));
@@ -137,20 +128,20 @@ export async function runTransform<RawNode>(
       path: input.path,
       source: input.source,
       output,
-      changed: output !== input.source
+      changed: output !== input.source,
     });
   }
 
   return {
     files: fileResults,
-    diagnostics: [...registry.diagnostics, ...diagnostics]
+    diagnostics: [...registry.diagnostics, ...diagnostics],
   };
 }
 
 function createEditContext(
   captures: CaptureMap,
   registry: TransformRegistry,
-  file: string
+  file: string,
 ): CaptureMap {
   return {
     ...captures,
@@ -169,30 +160,24 @@ function createEditContext(
           {
             severity: input.severity ?? "review",
             confidence: input.confidence ?? "needs-review",
-            ...input
+            ...input,
           },
-          file
-        )
+          file,
+        ),
       );
-    }
+    },
   };
 }
 
-function toDiagnostic(
-  severity: Diagnostic["severity"],
-  reason: unknown,
-  file: string
-): Diagnostic {
+function toDiagnostic(severity: Diagnostic["severity"], reason: unknown, file: string): Diagnostic {
   if (isDiagnosticInput(reason)) {
     return withFile(
       {
         severity,
-        confidence:
-          reason.confidence ??
-          (severity === "failed" ? "unsafe" : "needs-review"),
-        ...reason
+        confidence: reason.confidence ?? (severity === "failed" ? "unsafe" : "needs-review"),
+        ...reason,
       },
-      file
+      file,
     );
   }
   return {
@@ -200,7 +185,7 @@ function toDiagnostic(
     severity,
     file,
     message: reason instanceof Error ? reason.message : String(reason),
-    confidence: severity === "failed" ? "unsafe" : "needs-review"
+    confidence: severity === "failed" ? "unsafe" : "needs-review",
   };
 }
 
@@ -220,7 +205,7 @@ function internalError(error: unknown, file: string): Diagnostic {
     severity: "failed",
     file,
     message: error instanceof Error ? error.message : String(error),
-    confidence: "unsafe"
+    confidence: "unsafe",
   };
 }
 

@@ -1,5 +1,5 @@
 import { call, capture, expr, objectExpr } from "@comorph/pattern";
-import type { ObjectLikeCapture, PatternCaptures } from "@comorph/types";
+import type { ObjectLikeCapture, PatternCaptures, ReferenceCapture } from "@comorph/types";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 describe("pattern capture validation", () => {
@@ -23,9 +23,7 @@ describe("pattern capture validation", () => {
 
   it("rejects duplicates across a nested capture pattern", () => {
     const inner = objectExpr`{ value: ${capture("config")} }`;
-    expect(() => call`use(${capture.node("config", inner)})`).toThrow(
-      /Duplicate capture name/,
-    );
+    expect(() => call`use(${capture.node("config", inner)})`).toThrow(/Duplicate capture name/);
   });
 
   it("flattens nested capture names", () => {
@@ -37,5 +35,27 @@ describe("pattern capture validation", () => {
   it("creates explicit and optional expression captures", () => {
     expect(capture.expression("value").captureType).toBe("expression");
     expect(capture.optional("maybe").captureType).toBe("optional");
+  });
+
+  it("creates a typed reference capture with matcher options", () => {
+    const reference = capture.reference("callee", {
+      expectedName: "defineConfig",
+      kind: ["identifier", "call-callee"],
+    });
+    const pattern = call`${reference}(${capture.objectLike("config")})`;
+    type Captures = PatternCaptures<typeof pattern>;
+
+    expectTypeOf<Captures["callee"]>().toEqualTypeOf<ReferenceCapture>();
+    expect(reference.captureType).toBe("reference");
+    expect(reference.referenceOptions).toEqual({
+      expectedName: "defineConfig",
+      kind: ["identifier", "call-callee"],
+    });
+  });
+
+  it("applies duplicate-name validation to reference captures", () => {
+    expect(() => call`${capture.reference("value")}(${capture.objectLike("value")})`).toThrow(
+      /Duplicate capture name/,
+    );
   });
 });

@@ -1,10 +1,16 @@
 import { call, capture, codemod, expr, object, objectExpr } from "comorph";
 import type {
+  BindingReference as PublicBindingReference,
+  ReferenceCapture as PublicReferenceCapture,
+  ReferenceCaptureOptions as PublicReferenceCaptureOptions,
+} from "comorph";
+import type {
   ExpressionCapture,
   NodeCapture,
   ObjectLikeCapture,
   OptionalCapture,
   PatternCaptures,
+  ReferenceCapture,
 } from "@comorph/types";
 
 type Equal<Left, Right> =
@@ -12,7 +18,7 @@ type Equal<Left, Right> =
     ? true
     : false;
 
-declare function expectType<Condition extends true>(): void;
+declare function expectType<_Condition extends true>(): void;
 
 const inner = objectExpr`{ value: ${capture("value")} }`;
 const pattern = call`configure(
@@ -21,6 +27,9 @@ const pattern = call`configure(
   ${capture.objectLike("config")},
   ${capture.optional("fallback")}
 )`;
+const referencePattern = call`${capture.reference("callee", { kind: "call-callee" })}(
+    ${capture.objectLike("referenceConfig")}
+  )`;
 
 type Captures = PatternCaptures<typeof pattern>;
 
@@ -31,12 +40,28 @@ expectType<Equal<Captures["expression"], ExpressionCapture>>();
 expectType<Equal<Captures["config"], ObjectLikeCapture>>();
 expectType<Equal<Captures["fallback"], OptionalCapture<ExpressionCapture>>>();
 
+type ReferenceCaptures = PatternCaptures<typeof referencePattern>;
+
+expectType<Equal<keyof ReferenceCaptures, "callee" | "referenceConfig">>();
+expectType<Equal<ReferenceCaptures["callee"], ReferenceCapture>>();
+expectType<Equal<ReferenceCaptures["referenceConfig"], ObjectLikeCapture>>();
+expectType<Equal<PublicReferenceCapture, ReferenceCapture>>();
+expectType<Equal<PublicReferenceCapture["binding"], () => PublicBindingReference | undefined>>();
+expectType<
+  Equal<
+    PublicReferenceCaptureOptions["kind"],
+    import("@comorph/types").ReferenceCaptureOptions["kind"]
+  >
+>();
+
 codemod("type-contract", ({ files }) => {
   files
     .ts()
     .find(pattern)
-    .where(({ configure, argument, value, expression, config, fallback }) => {
-      expectType<Equal<typeof configure, any>>();
+    .where((context) => {
+      const { argument, value, expression, config, fallback } = context;
+      // @ts-expect-error Literal identifiers are not implicit semantic keys.
+      void context.configure;
       expectType<Equal<typeof argument, NodeCapture>>();
       expectType<Equal<typeof value, ExpressionCapture>>();
       expectType<Equal<typeof expression, ExpressionCapture>>();
@@ -75,10 +100,48 @@ codemod("type-contract", ({ files }) => {
       // @ts-expect-error Semantic bindings from where() are not edit captures.
       void context.configure;
     });
+
+  files
+    .ts()
+    .find(referencePattern)
+    .where(({ callee, referenceConfig, symbols }) => {
+      const symbol = symbols.reference("defineConfig");
+      const symbolReferences = symbols.references("defineConfig");
+      expectType<Equal<typeof callee, ReferenceCapture>>();
+      expectType<Equal<typeof referenceConfig, ObjectLikeCapture>>();
+      expectType<Equal<typeof symbol, ReferenceCapture | undefined>>();
+      expectType<Equal<typeof symbolReferences, readonly ReferenceCapture[]>>();
+
+      callee.name();
+      callee.importedFrom("vite", "defineConfig");
+      callee.importedAsDefaultFrom("vite");
+      callee.importedAsNamespaceFrom("vite");
+      callee.isLocalBinding();
+      callee.isGlobal();
+      callee.isShadowed();
+      callee.binding();
+      callee.declaration();
+      callee.references();
+      return true;
+    })
+    .edit(({ callee, referenceConfig }) => {
+      expectType<Equal<typeof callee, ReferenceCapture>>();
+      expectType<Equal<typeof referenceConfig, ObjectLikeCapture>>();
+    });
+
+  files
+    .ts()
+    .find(call`defineConfig(${capture.objectLike("config")})`)
+    .where((context) => {
+      // @ts-expect-error Literal identifiers are not implicitly added to the context.
+      void context.defineConfig;
+      return context.symbols.reference("defineConfig") !== undefined;
+    })
+    .edit(() => {});
 });
 
 // @ts-expect-error Template substitutions must be pattern parts.
-expr`${"not-a-pattern-part"}`;
+void expr`${"not-a-pattern-part"}`;
 
 // @ts-expect-error A nested node capture requires a pattern.
 capture.node("node", capture("not-a-pattern"));

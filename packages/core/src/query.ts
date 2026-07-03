@@ -2,25 +2,18 @@ import type {
   CaptureMap,
   DiagnosticInput,
   Pattern,
-  PatternCaptures
+  PatternCaptures,
+  SymbolContext,
 } from "@comorph/types";
 import type { TransformRegistry } from "./registry.js";
 
 export interface SourceQueryRoot {
   use(policy: unknown): SourceQueryRoot;
-  find<P extends Pattern>(
-    pattern: P,
-  ): MatchedQuery<PatternCaptures<P>>;
+  find<P extends Pattern>(pattern: P): MatchedQuery<PatternCaptures<P>>;
 }
 
-export type WhereContext<Captures extends CaptureMap> =
-  Captures & SemanticContext;
-export type EditContext<Captures extends CaptureMap> =
-  Captures & EditControlContext;
-
-export interface SemanticContext {
-  [symbolName: string]: any;
-}
+export type WhereContext<Captures extends CaptureMap> = Captures & { symbols: SymbolContext };
+export type EditContext<Captures extends CaptureMap> = Captures & EditControlContext;
 
 export interface EditControlContext {
   skip(reason: DiagnosticInput | unknown): never;
@@ -30,9 +23,7 @@ export interface EditControlContext {
 }
 
 export interface MatchedQuery<Captures extends CaptureMap> {
-  where(
-    predicate: (context: WhereContext<Captures>) => boolean,
-  ): MatchedQuery<Captures>;
+  where(predicate: (context: WhereContext<Captures>) => boolean): MatchedQuery<Captures>;
   edit(transform: (context: EditContext<Captures>) => void): void;
 }
 
@@ -61,12 +52,12 @@ export function createSourceQueryRoot(
             ...(policy === undefined ? {} : { policy }),
             predicates,
             transform,
-            acceptsPath
+            acceptsPath,
           });
-        }
+        },
       };
 
       return query;
-    }
+    },
   };
 }

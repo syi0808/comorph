@@ -4,7 +4,9 @@ import type {
   NodeCapture,
   ObjectLikeCapture,
   OptionalCapture,
-  Pattern
+  Pattern,
+  ReferenceCapture,
+  ReferenceCaptureOptions,
 } from "@comorph/types";
 
 function createCapture<Name extends string, Value>(
@@ -15,15 +17,11 @@ function createCapture<Name extends string, Value>(
 }
 
 export const capture = Object.assign(
-  function capture<Name extends string>(
-    name: Name,
-  ): Capture<Name, ExpressionCapture> {
+  function capture<Name extends string>(name: Name): Capture<Name, ExpressionCapture> {
     return createCapture<Name, ExpressionCapture>(name);
   },
   {
-    expression<Name extends string>(
-      name: Name,
-    ): Capture<Name, ExpressionCapture> {
+    expression<Name extends string>(name: Name): Capture<Name, ExpressionCapture> {
       return createCapture<Name, ExpressionCapture>(name);
     },
 
@@ -35,23 +33,28 @@ export const capture = Object.assign(
         kind: "capture",
         name,
         captureType: "node",
-        innerPattern: pattern
+        innerPattern: pattern,
       } as Capture<Name, NodeCapture, P["captures"]>;
     },
 
-    objectLike<Name extends string>(
-      name: Name,
-    ): Capture<Name, ObjectLikeCapture> {
+    objectLike<Name extends string>(name: Name): Capture<Name, ObjectLikeCapture> {
       return createCapture<Name, ObjectLikeCapture>(name, "object-like");
     },
 
-    optional<Name extends string>(
+    optional<Name extends string>(name: Name): Capture<Name, OptionalCapture<ExpressionCapture>> {
+      return createCapture<Name, OptionalCapture<ExpressionCapture>>(name, "optional");
+    },
+
+    reference<Name extends string>(
       name: Name,
-    ): Capture<Name, OptionalCapture<ExpressionCapture>> {
-      return createCapture<Name, OptionalCapture<ExpressionCapture>>(
+      options?: ReferenceCaptureOptions,
+    ): Capture<Name, ReferenceCapture> {
+      return {
+        kind: "capture",
         name,
-        "optional",
-      );
-    }
+        captureType: "reference",
+        ...(options === undefined ? {} : { referenceOptions: options }),
+      } as Capture<Name, ReferenceCapture>;
+    },
   },
 );

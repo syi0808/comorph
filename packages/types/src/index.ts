@@ -1,9 +1,18 @@
 export type {
+  BindingKind,
+  BindingReference,
   CaptureMap,
   ExpressionCapture,
+  ImportBinding,
+  ImportBindingKind,
   NodeCapture,
   ObjectLikeCapture,
-  OptionalCapture
+  OptionalCapture,
+  ReferenceCapture,
+  ReferenceCaptureOptions,
+  ReferenceKind,
+  ReferencePositionHint,
+  SymbolContext,
 } from "./capture.js";
 export type {
   Diagnostic,
@@ -11,7 +20,7 @@ export type {
   DiagnosticConfidence,
   DiagnosticInput,
   DiagnosticSeverity,
-  RelatedLocation
+  RelatedLocation,
 } from "./diagnostic.js";
 export type {
   Capture,
@@ -19,7 +28,7 @@ export type {
   PatternCaptures,
   PatternCompilation,
   PatternKind,
-  PatternPart
+  PatternPart,
 } from "./pattern.js";
 export type { SourceFile } from "./source.js";
 export type { OffsetUnit, PatchRange, Span } from "./span.js";

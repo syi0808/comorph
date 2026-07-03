@@ -3,7 +3,7 @@ export {
   createCodemodContext,
   type CodemodContext,
   type CodemodModule,
-  type ReportApi
+  type ReportApi,
 } from "./codemod.js";
 export { createFileSelector, type FileSelector } from "./files.js";
 export {
@@ -11,11 +11,7 @@ export {
   type EditContext,
   type EditControlContext,
   type MatchedQuery,
-  type SemanticContext,
   type SourceQueryRoot,
-  type WhereContext
+  type WhereContext,
 } from "./query.js";
-export {
-  TransformRegistry,
-  type RegisteredTransform
-} from "./registry.js";
+export { TransformRegistry, type RegisteredTransform } from "./registry.js";

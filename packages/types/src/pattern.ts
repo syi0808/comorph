@@ -1,4 +1,4 @@
-import type { CaptureMap } from "./capture.js";
+import type { CaptureMap, ReferenceCaptureOptions } from "./capture.js";
 
 export type PatternKind = "call" | "expr" | "stmt" | "objectExpr";
 
@@ -27,10 +27,10 @@ export interface Capture<
 > extends PatternPart {
   readonly kind: "capture";
   readonly name: Name;
-  readonly captureType: "expression" | "node" | "object-like" | "optional";
+  readonly captureType: "expression" | "node" | "object-like" | "optional" | "reference";
   readonly valueType?: Value;
   readonly innerPattern?: Pattern<InnerCaptures>;
+  readonly referenceOptions?: ReferenceCaptureOptions;
 }
 
-export type PatternCaptures<P> =
-  P extends Pattern<infer Captures> ? Captures : never;
+export type PatternCaptures<P> = P extends Pattern<infer Captures> ? Captures : never;

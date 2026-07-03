@@ -1,4 +1,5 @@
 import type { SourceFile, Span } from "@comorph/types";
+import type { BindingKind } from "@comorph/types";
 
 export interface Comment {
   type: string;
@@ -61,12 +62,14 @@ export interface AstAdapter<RawNode = unknown> {
   isImportDeclaration(node: RawNode): boolean;
   importSource(node: RawNode): string | undefined;
   importSpecifiers(node: RawNode): readonly RawNode[];
-  importSpecifierKind?(
-    node: RawNode,
-  ): "default" | "named" | "namespace" | undefined;
+  importSpecifierKind?(node: RawNode): "default" | "named" | "namespace" | undefined;
   importSpecifierImportedName?(node: RawNode): string | undefined;
   importSpecifierLocalName?(node: RawNode): string | undefined;
   scopeBindings?(node: RawNode): readonly string[] | undefined;
+  scopeBinding?(
+    node: RawNode,
+    name: string,
+  ): { kind: BindingKind; declaration: RawNode } | undefined;
   comments?(file: SourceFile<RawNode>): readonly Comment[];
   tokens?(file: SourceFile<RawNode>): readonly Token[];
 }
