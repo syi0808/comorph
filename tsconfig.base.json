@@ -26,6 +26,7 @@
       "@comorph/parser-oxc": ["./packages/parser-oxc/src/index.ts"],
       "@comorph/patch": ["./packages/patch/src/index.ts"],
       "@comorph/pattern": ["./packages/pattern/src/index.ts"],
+      "@comorph/runner": ["./packages/runner/src/index.ts"],
       "@comorph/test-utils": ["./packages/test-utils/src/index.ts"],
       "@comorph/types": ["./packages/types/src/index.ts"]
     }

@@ -2,10 +2,6 @@
   "name": "comorph-workspace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.5.2",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "bench": "vitest bench --run --config bench/vitest.config.ts",
     "build": "turbo run build",
@@ -14,7 +10,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run --project e2e",
     "test:dist": "node scripts/smoke-dist.mjs",
-    "test:types": "tsc -p tests/types/tsconfig.json",
+    "test:types": "tsc -p tests/types/tsconfig.json && tsc -p tests/runner-types/tsconfig.json",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json",
     "fmt": "oxfmt",
@@ -25,10 +21,14 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "vitest": "catalog:",
     "oxfmt": "^0.57.0",
     "oxlint": "^1.72.0",
     "turbo": "^2.10.2",
-    "typescript": "catalog:"
-  }
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.5.2"
 }

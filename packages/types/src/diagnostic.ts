@@ -15,6 +15,8 @@ export type DiagnosticNamespace =
   | "import"
   | "jsx"
   | "patch"
+  | "assert"
+  | "project"
   | "engine";
 
 export type DiagnosticCode =
@@ -33,6 +35,10 @@ export type DiagnosticCode =
   | "object.conditional"
   | "patch.missing-span"
   | "patch.comment-sensitive"
+  | "assert.parse-output"
+  | "assert.idempotent"
+  | "assert.internal-error"
+  | "project.command-failed"
   | "engine.parse-error"
   | "engine.internal-error"
   | `${DiagnosticNamespace}.${string}`;

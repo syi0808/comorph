@@ -13,8 +13,29 @@ import {
   object,
   runTransform,
 } from "../packages/comorph/dist/index.mjs";
+import {
+  minimizeRepro,
+  runCodebase,
+  runProject,
+  saveRepro,
+  watchCodebase,
+  watchProject,
+} from "../packages/runner/dist/index.mjs";
+import { runFixture, testCodemod } from "../packages/test-utils/dist/index.mjs";
 
 for (const exported of [arrayElements, arrayValue, callArgs, func, imports, jsxProps]) {
+  assert.equal(typeof exported, "function");
+}
+for (const exported of [
+  minimizeRepro,
+  runCodebase,
+  runProject,
+  saveRepro,
+  watchCodebase,
+  watchProject,
+  runFixture,
+  testCodemod,
+]) {
   assert.equal(typeof exported, "function");
 }
 

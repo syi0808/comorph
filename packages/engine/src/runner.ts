@@ -33,22 +33,49 @@ export interface RunFileResult {
   source: string;
   output: string;
   changed: boolean;
+  matches: number;
 }
 
 export async function runTransform<RawNode>(
   options: RunTransformOptions<RawNode>,
 ): Promise<RunTransformResult> {
   const registry = new TransformRegistry();
-  options.transform.setup(createCodemodContext(registry));
+  try {
+    options.transform.setup(createCodemodContext(registry));
+  } catch (error) {
+    return {
+      files: options.files.map((file) => ({
+        ...file,
+        output: file.source,
+        changed: false,
+        matches: 0,
+      })),
+      diagnostics: [internalError(error)],
+    };
+  }
   const fileResults: RunFileResult[] = [];
   const diagnostics: Diagnostic[] = [];
 
   for (const input of options.files) {
-    const parsed = options.parser.parse({
-      path: input.path,
-      source: input.source,
-      syntax: inferSyntax(input.path),
-    });
+    let matchCount = 0;
+    let parsed;
+    try {
+      parsed = options.parser.parse({
+        path: input.path,
+        source: input.source,
+        syntax: inferSyntax(input.path),
+      });
+    } catch (error) {
+      diagnostics.push(internalError(error, input.path));
+      fileResults.push({
+        path: input.path,
+        source: input.source,
+        output: input.source,
+        changed: false,
+        matches: 0,
+      });
+      continue;
+    }
     diagnostics.push(...parsed.diagnostics);
     if (parsed.diagnostics.some((item) => item.severity === "failed")) {
       fileResults.push({
@@ -56,6 +83,7 @@ export async function runTransform<RawNode>(
         source: input.source,
         output: input.source,
         changed: false,
+        matches: 0,
       });
       continue;
     }
@@ -71,6 +99,7 @@ export async function runTransform<RawNode>(
           : registered.selector !== undefined
             ? findNodeMatches(parsed.file, options.parser, registered.selector)
             : [];
+      matchCount += matches.length;
 
       for (const match of matches) {
         const whereContext = {
@@ -169,6 +198,7 @@ export async function runTransform<RawNode>(
       source: input.source,
       output,
       changed: output !== input.source,
+      matches: matchCount,
     });
   }
 
@@ -239,11 +269,11 @@ function withFile(diagnostic: Diagnostic, file: string): Diagnostic {
   return diagnostic.file === undefined ? { ...diagnostic, file } : diagnostic;
 }
 
-function internalError(error: unknown, file: string): Diagnostic {
+function internalError(error: unknown, file?: string): Diagnostic {
   return {
     code: "engine.internal-error",
     severity: "failed",
-    file,
+    ...(file === undefined ? {} : { file }),
     message: error instanceof Error ? error.message : String(error),
     confidence: "unsafe",
   };

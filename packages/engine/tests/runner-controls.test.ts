@@ -16,6 +16,24 @@ import { describe, expect, it } from "vitest";
 const source = "target(1);\n";
 
 describe("engine control flow and diagnostics", () => {
+  it("turns setup errors into a global failed diagnostic", async () => {
+    const transform = codemod("setup-error", () => {
+      throw new Error("setup exploded");
+    });
+    const result = await run(transform);
+    expect(result.files[0]).toMatchObject({
+      source,
+      output: source,
+      changed: false,
+      matches: 0,
+    });
+    expect(result.diagnostics[0]).toMatchObject({
+      code: "engine.internal-error",
+      message: "setup exploded",
+    });
+    expect(result.diagnostics[0]?.file).toBeUndefined();
+  });
+
   it("collects setup and edit diagnostics", async () => {
     const transform = codemod("diagnostics", ({ files, report }) => {
       report.diagnostic({
@@ -154,6 +172,30 @@ describe("engine control flow and diagnostics", () => {
     });
     expect(result.files[0]?.changed).toBe(false);
     expect(result.diagnostics[0]?.code).toBe("engine.parse-error");
+  });
+
+  it("turns parser exceptions into internal diagnostics", async () => {
+    const parser = {
+      ...createOxcParser(),
+      parse() {
+        throw new Error("parser exploded");
+      },
+    };
+    const result = await runTransform({
+      transform: codemod("parser exception", () => {}),
+      parser,
+      files: [{ path: "input.ts", source }],
+    });
+    expect(result.files[0]).toMatchObject({
+      output: source,
+      changed: false,
+      matches: 0,
+    });
+    expect(result.diagnostics[0]).toMatchObject({
+      code: "engine.internal-error",
+      file: "input.ts",
+      message: "parser exploded",
+    });
   });
 
   it("replaces captures and compares their source structure", async () => {

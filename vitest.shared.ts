@@ -11,6 +11,7 @@ const packagePaths = {
   "@comorph/parser-oxc": "parser-oxc",
   "@comorph/patch": "patch",
   "@comorph/pattern": "pattern",
+  "@comorph/runner": "runner",
   "@comorph/test-utils": "test-utils",
   "@comorph/types": "types",
 } as const;
