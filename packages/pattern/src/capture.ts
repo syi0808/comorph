@@ -131,5 +131,29 @@ export const capture = Object.assign(
         ...(options === undefined ? {} : { referenceOptions: options }),
       } as Capture<Name, ReferenceCapture>;
     },
+
+    callee<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "call-callee" });
+    },
+
+    jsxTag<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "identifier" });
+    },
+
+    memberObject<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "member-object" });
+    },
+
+    memberProperty<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "member-property" });
+    },
+
+    importSpecifier<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "import-specifier" });
+    },
+
+    exportSpecifier<Name extends string>(name: Name): Capture<Name, ReferenceCapture> {
+      return capture.reference(name, { kind: "export-specifier" });
+    },
   },
 );

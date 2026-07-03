@@ -33,6 +33,18 @@ export function planPatches<RawNode>(
   const sets = commands.filter(
     (command): command is SetObjectPropertyCommand => command.kind === "object.set-property",
   );
+  for (const removal of removals) {
+    if (
+      removals.some(
+        (parent) =>
+          parent !== removal &&
+          parent.target === removal.target &&
+          removal.path.startsWith(`${parent.path}.`),
+      )
+    ) {
+      consumed.add(removal);
+    }
+  }
 
   for (const set of sets) {
     if (set.existingTrace !== undefined) {

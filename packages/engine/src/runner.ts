@@ -151,7 +151,9 @@ export async function runTransform<RawNode>(
         });
         try {
           withEditSession(session, () => {
-            registered.transform(createEditContext(match.captures, registry, input.path));
+            registered.transform(
+              createEditContext(match.captures, match.target, registry, input.path),
+            );
           });
         } catch (error) {
           session.rollback();
@@ -210,11 +212,13 @@ export async function runTransform<RawNode>(
 
 function createEditContext(
   captures: CaptureMap,
+  target: import("@comorph/types").NodeCapture,
   registry: TransformRegistry,
   file: string,
 ): CaptureMap {
   return {
     ...captures,
+    target,
     skip(reason: unknown): never {
       throw new SkipEditSignal(toDiagnostic("skipped", reason, file));
     },

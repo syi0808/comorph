@@ -21,7 +21,6 @@ testCodemod(configShape, {
   `,
   output: `
     import { defineBuild as createLegacyConfig } from "@acme/build-v2";
-
     export default createLegacyConfig({
       host: "localhost",
       port: 3000,
@@ -43,7 +42,6 @@ testCodemod(configShape, {
   `,
   output: `
     import { defineBuild as buildConfig } from "@acme/build-v2";
-
     export default buildConfig({
       mode: "production",
       host: "0.0.0.0",

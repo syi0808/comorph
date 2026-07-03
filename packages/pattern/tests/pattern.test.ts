@@ -91,8 +91,24 @@ describe("pattern capture validation", () => {
     expect(decl`function value() {}`.patternKind).toBe("decl");
     expect(arrayExpr`[1, 2]`.patternKind).toBe("arrayExpr");
     expect(jsx`<Button />`.patternKind).toBe("jsx");
+    expect(jsx.element`<Button>`.patternKind).toBe("jsxElement");
     expect(importDecl`import value from "pkg"`.patternKind).toBe("importDecl");
     expect(exportDecl`export { value }`.patternKind).toBe("exportDecl");
+  });
+
+  it("provides reference capture sugar with structural position hints", () => {
+    expect(capture.callee("callee").referenceOptions).toEqual({ kind: "call-callee" });
+    expect(capture.jsxTag("tag").referenceOptions).toEqual({ kind: "identifier" });
+    expect(capture.memberObject("object").referenceOptions).toEqual({ kind: "member-object" });
+    expect(capture.memberProperty("property").referenceOptions).toEqual({
+      kind: "member-property",
+    });
+    expect(capture.importSpecifier("imported").referenceOptions).toEqual({
+      kind: "import-specifier",
+    });
+    expect(capture.exportSpecifier("exported").referenceOptions).toEqual({
+      kind: "export-specifier",
+    });
   });
 
   it("creates typed scalar and list captures", () => {

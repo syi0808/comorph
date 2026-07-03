@@ -4,26 +4,38 @@ import {
   type RuntimeCaptureCarrier,
   type RuntimeCaptureData,
 } from "@comorph/ast";
-import { getCurrentEditSession } from "@comorph/edit";
+import {
+  FailEditSignal,
+  getCurrentEditSession,
+  ReviewEditSignal,
+  SkipEditSignal,
+} from "@comorph/edit";
 import type {
+  ArgumentListCapture,
   BindingReference,
   ExpressionCapture,
+  ListEditResult,
   NodeCapture,
   NodeInput,
   NodeListCapture,
   ObjectLikeCapture,
   OptionalCapture,
+  ReplaceImportInput,
   ReferenceCapture,
   SourceFile,
   Span,
 } from "@comorph/types";
 
 export class RuntimeNodeListCapture<RawNode>
-  implements NodeListCapture<RuntimeExpressionCapture<RawNode>>, RuntimeCaptureCarrier<RawNode>
+  implements
+    ArgumentListCapture<RawNode>,
+    NodeListCapture<RuntimeExpressionCapture<RawNode>>,
+    RuntimeCaptureCarrier<RawNode>
 {
   readonly listBrand = true as const;
   readonly items: readonly RuntimeExpressionCapture<RawNode>[];
   readonly [captureRuntime]: RuntimeCaptureData<RawNode>;
+  private pendingItems?: NodeInput[];
 
   constructor(
     nodes: readonly RawNode[],
@@ -37,6 +49,66 @@ export class RuntimeNodeListCapture<RawNode>
 
   at(index: number): RuntimeExpressionCapture<RawNode> | undefined {
     return this.items.at(index);
+  }
+
+  set(index: number, value: NodeInput): void {
+    if (index < 0 || index > this.editItems().length) {
+      throw new RangeError(`Call argument index ${index} is not contiguous.`);
+    }
+    const items = this.editItems();
+    if (index === items.length) items.push(value);
+    else items[index] = value;
+    this.queueEdit();
+  }
+
+  replace(index: number, value: NodeInput): ListEditResult {
+    if (this.editItems()[index] === undefined) return listEditResult("missing", index);
+    this.editItems()[index] = value;
+    this.queueEdit();
+    return listEditResult("ok", index);
+  }
+
+  setDefault(index: number, value: NodeInput): void {
+    if (this.editItems()[index] !== undefined) return;
+    this.set(index, value);
+  }
+
+  append(value: NodeInput): void {
+    this.editItems().push(value);
+    this.queueEdit();
+  }
+
+  remove(index: number): ListEditResult {
+    if (this.editItems()[index] === undefined) return listEditResult("missing", index);
+    this.editItems().splice(index, 1);
+    this.queueEdit();
+    return listEditResult("ok", index);
+  }
+
+  rest(start: number): readonly RuntimeExpressionCapture<RawNode>[] {
+    return this.items.slice(start);
+  }
+
+  private editItems(): NodeInput[] {
+    this.pendingItems ??= [...this.items] as unknown as NodeInput[];
+    return this.pendingItems;
+  }
+
+  private queueEdit(): void {
+    const range = callArgumentRange(this.node, this[captureRuntime]);
+    if (range === undefined) {
+      throw new TypeError("Call expression has no editable argument range.");
+    }
+    const replacement = this.editItems().map(nodeInputSource).join(", ");
+    const session = getCurrentEditSession();
+    const existing = session.commands.find(
+      (command) =>
+        command.kind === "source.replace" &&
+        command.range.start === range.start &&
+        command.range.end === range.end,
+    );
+    if (existing?.kind === "source.replace") existing.replacement = replacement;
+    else session.addCommand({ kind: "source.replace", range, replacement });
   }
 }
 
@@ -507,6 +579,65 @@ export class RuntimeReferenceCapture<RawNode>
     }
   }
 
+  replaceName(name: string): void {
+    assertIdentifier(name);
+    this.replaceWith(template(name));
+  }
+
+  replaceImport(input: ReplaceImportInput): void {
+    const binding = this.resolvedBinding?.importBinding();
+    const declaration = this.resolvedBinding?.declaration();
+    if (binding === undefined || declaration === undefined) {
+      throw new TypeError("replaceImport() requires an imported reference.");
+    }
+    const importDeclaration = declaration.parent();
+    const adapter = this[captureRuntime].adapter;
+    if (importDeclaration === undefined || !adapter.isImportDeclaration(importDeclaration.raw())) {
+      throw new TypeError("The import declaration could not be resolved.");
+    }
+    const imported = input.imported ?? binding.imported;
+    const local =
+      input.local ??
+      (input.preserveLocalName === true
+        ? binding.local
+        : imported === "default" || imported === "*"
+          ? binding.local
+          : imported);
+    assertIdentifier(local);
+    const replacementBinding: ImportSpecifierState =
+      imported === "default"
+        ? { kind: "default", imported, local }
+        : imported === "*"
+          ? { kind: "namespace", imported, local }
+          : { kind: "named", imported, local };
+    const states = adapter
+      .importSpecifiers(importDeclaration.raw())
+      .map((specifier) => importSpecifierState(specifier, adapter))
+      .filter((state): state is ImportSpecifierState => state !== undefined);
+    const targetIndex = adapter
+      .importSpecifiers(importDeclaration.raw())
+      .findIndex((specifier) => specifier === declaration.raw());
+    if (
+      targetIndex < 0 ||
+      states.length !== adapter.importSpecifiers(importDeclaration.raw()).length
+    ) {
+      throw new TypeError("The imported binding could not be reconstructed.");
+    }
+
+    let replacement: string;
+    if (input.to === binding.source) {
+      states[targetIndex] = replacementBinding;
+      replacement = serializeImport(input.to, states);
+    } else {
+      const remaining = states.filter((_, index) => index !== targetIndex);
+      replacement = [
+        ...(remaining.length === 0 ? [] : [serializeImport(binding.source, remaining)]),
+        serializeImport(input.to, [replacementBinding]),
+      ].join("\n");
+    }
+    importDeclaration.replaceWith(template(replacement));
+  }
+
   override binding(): BindingReference<RawNode> | undefined {
     return this.resolvedBinding;
   }
@@ -576,11 +707,111 @@ function assertIdentifier(name: string): void {
   }
 }
 
+function nodeInputSource(value: NodeInput): string {
+  if (value === null) return "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if ("nodeInputBrand" in value && value.nodeInputBrand === "template") return value.source;
+  if ("valueForAssignment" in value) {
+    return nodeInputSource(value.valueForAssignment() as NodeInput);
+  }
+  return (value as NodeCapture).text();
+}
+
+function callArgumentRange<RawNode>(
+  node: RawNode,
+  runtime: RuntimeCaptureData<RawNode>,
+): { start: number; end: number } | undefined {
+  const span = runtime.adapter.span(node);
+  if (span === undefined) return undefined;
+  let range;
+  try {
+    range = runtime.sourceIndex.toPatchRange(span);
+  } catch {
+    return undefined;
+  }
+  const source = runtime.sourceIndex.text(range);
+  const open = source.indexOf("(");
+  const close = source.lastIndexOf(")");
+  return open < 0 || close < open
+    ? undefined
+    : { start: range.start + open + 1, end: range.start + close };
+}
+
+function listEditResult(kind: "ok" | "missing", index: number): ListEditResult {
+  const diagnostic = {
+    code: "edit.argument-missing" as const,
+    message: `Call argument ${index} does not exist.`,
+    confidence: "safe" as const,
+  };
+  return {
+    kind,
+    valueOrSkip() {
+      if (kind === "missing") throw new SkipEditSignal({ ...diagnostic, severity: "skipped" });
+    },
+    valueOrReview() {
+      if (kind === "missing") {
+        throw new ReviewEditSignal({
+          ...diagnostic,
+          severity: "review",
+          confidence: "needs-review",
+        });
+      }
+    },
+    valueOrFail() {
+      if (kind === "missing") {
+        throw new FailEditSignal({ ...diagnostic, severity: "failed", confidence: "unsafe" });
+      }
+    },
+  };
+}
+
 interface ImportEditState {
   source: string;
   defaultLocal?: string;
   namespaceLocal?: string;
   named: { imported: string; local: string }[];
+}
+
+interface ImportSpecifierState {
+  kind: "default" | "named" | "namespace";
+  imported: string;
+  local: string;
+}
+
+function importSpecifierState<RawNode>(
+  node: RawNode,
+  adapter: RuntimeCaptureData<RawNode>["adapter"],
+): ImportSpecifierState | undefined {
+  const kind = adapter.importSpecifierKind?.(node);
+  const local = adapter.importSpecifierLocalName?.(node);
+  if (kind === undefined || local === undefined) return undefined;
+  const imported =
+    kind === "default"
+      ? "default"
+      : kind === "namespace"
+        ? "*"
+        : adapter.importSpecifierImportedName?.(node);
+  return imported === undefined ? undefined : { kind, imported, local };
+}
+
+function serializeImport(source: string, states: readonly ImportSpecifierState[]): string {
+  const bindings: string[] = [];
+  const defaultBinding = states.find((state) => state.kind === "default");
+  const namespaceBinding = states.find((state) => state.kind === "namespace");
+  const named = states.filter((state) => state.kind === "named");
+  if (defaultBinding !== undefined) bindings.push(defaultBinding.local);
+  if (namespaceBinding !== undefined) bindings.push(`* as ${namespaceBinding.local}`);
+  if (named.length > 0) {
+    bindings.push(
+      `{ ${named
+        .map((state) =>
+          state.imported === state.local ? state.imported : `${state.imported} as ${state.local}`,
+        )
+        .join(", ")} }`,
+    );
+  }
+  return `import ${bindings.join(", ")} from ${JSON.stringify(source)};`;
 }
 
 function memberPath<RawNode>(

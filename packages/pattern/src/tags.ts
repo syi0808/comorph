@@ -224,6 +224,30 @@ export function jsx(
   return tagged("jsx", strings, parts);
 }
 
+function jsxElement<Parts extends readonly PatternPart[]>(
+  strings: TemplateStringsArray,
+  ...parts: Parts
+): Pattern<InferCaptures<Parts>>;
+function jsxElement(
+  strings: TemplateStringsArray,
+  ...parts: readonly NodeInput[]
+): import("@comorph/types").TemplateNode;
+function jsxElement(
+  strings: TemplateStringsArray,
+  ...parts: readonly (PatternPart | NodeInput)[]
+): Pattern | import("@comorph/types").TemplateNode {
+  const last = strings.at(-1) ?? "";
+  const normalized = Object.assign([...strings], {
+    raw: [...strings.raw],
+  }) as string[] & { raw: string[] };
+  normalized[normalized.length - 1] = last.replace(/>\s*$/u, " />");
+  return tagged("jsxElement", normalized as unknown as TemplateStringsArray, parts);
+}
+
+export namespace jsx {
+  export const element = jsxElement;
+}
+
 export function importDecl<Parts extends readonly PatternPart[]>(
   strings: TemplateStringsArray,
   ...parts: Parts

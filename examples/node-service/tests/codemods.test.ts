@@ -61,7 +61,6 @@ testCodemod(loggerApi, {
   `,
   output: `
     import { logEvent } from "@acme/logger-v2";
-
     const details = { path: "/" };
     logEvent("request", details);
     export { logEvent } from "@acme/logger-v2";
@@ -79,7 +78,6 @@ testCodemod(loggerApi, {
   `,
   output: `
     import { logEvent } from "@acme/logger-v2";
-
     logEvent("unknown", null);
     logEvent("request", { path: "/" }, trace);
   `,

@@ -22,6 +22,8 @@ export type {
   OptionalCapture,
   ParamListCapture,
   ArgumentListCapture,
+  ListEditResult,
+  ReplaceImportInput,
   ReferenceCapture,
   ReferenceCaptureOptions,
   ReferenceKind,

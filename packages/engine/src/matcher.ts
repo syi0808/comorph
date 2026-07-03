@@ -31,6 +31,7 @@ import type { ParserAdapter } from "./runtime-context.js";
 export interface MatchResult {
   captures: CaptureMap;
   symbols: SymbolContext;
+  target: NodeCapture<any>;
 }
 
 interface CollectedImportBinding<RawNode> extends ImportBinding {
@@ -81,6 +82,11 @@ export function findMatches<RawNode>(
       results.push({
         captures,
         symbols: createSymbolContext(symbolReferences),
+        target: new RuntimeNodeCapture(node, file, {
+          adapter: parser.ast,
+          sourceIndex,
+          parentMap,
+        }),
       });
     }
   }
@@ -105,6 +111,7 @@ export function findNodeMatches<RawNode>(
         node: new RuntimeNodeCapture(node, file, runtime),
       },
       symbols,
+      target: new RuntimeNodeCapture(node, file, runtime),
     });
   }
   return results;
@@ -138,6 +145,23 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
     symbolReferences,
     positionHint,
   } = context;
+  if (
+    pattern.patternKind === "jsxElement" &&
+    adapter.kind(target) === "JSXElement" &&
+    adapter.kind(patternNode) === "JSXElement"
+  ) {
+    const targetOpening = [...adapter.children(target)].find(
+      (node) => adapter.kind(node) === "JSXOpeningElement",
+    );
+    const patternOpening = [...adapter.children(patternNode)].find(
+      (node) => adapter.kind(node) === "JSXOpeningElement",
+    );
+    return (
+      targetOpening !== undefined &&
+      patternOpening !== undefined &&
+      matchNode({ ...context, target: targetOpening, patternNode: patternOpening })
+    );
+  }
   const wrappedCapture = wrappedScalarCapture(context, patternNode);
   if (wrappedCapture !== undefined) {
     if (
@@ -181,7 +205,8 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
       const expectedName = options === undefined ? capturePart.name : options.expectedName;
       const name = referenceName(target, adapter) ?? sourceText(target, sourceIndex, adapter);
       if (
-        !isReferenceLike(target, adapter, context.parentMap) ||
+        (!isReferenceLike(target, adapter, context.parentMap) &&
+          !allowsReferencePosition(options?.kind, positionHint)) ||
         (expectedName !== undefined && name !== expectedName) ||
         !matchesReferenceKind(target, positionHint, options?.kind, adapter)
       ) {
@@ -234,11 +259,28 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
       : Object.is(actual, expected);
   }
 
-  if (adapter.shallowEqual?.(target, patternNode) === false) return false;
+  if (
+    !(
+      pattern.patternKind === "jsxElement" &&
+      adapter.kind(target) === "JSXOpeningElement" &&
+      adapter.kind(patternNode) === "JSXOpeningElement"
+    ) &&
+    adapter.shallowEqual?.(target, patternNode) === false
+  ) {
+    return false;
+  }
 
   const targetChildren = [...adapter.children(target)];
   const patternChildren = [...adapter.children(patternNode)];
   return matchChildSequence(context, target, targetChildren, patternChildren, 0, 0);
+}
+
+function allowsReferencePosition(
+  expected: ReferenceKind | readonly ReferenceKind[] | undefined,
+  position: ReferencePositionHint,
+): boolean {
+  const kinds = expected === undefined ? [] : Array.isArray(expected) ? expected : [expected];
+  return kinds.includes(position as ReferenceKind);
 }
 
 function wrappedScalarCapture<RawNode>(
@@ -498,7 +540,7 @@ function candidateKind<RawNode>(
   if (kind === "call") return adapter.isCallExpression(node);
   if (kind === "objectExpr") return adapter.isObjectExpression(node);
   if (kind === "arrayExpr") return adapter.kind(node) === "ArrayExpression";
-  if (kind === "jsx") {
+  if (kind === "jsx" || kind === "jsxElement") {
     return adapter.kind(node) === "JSXElement" || adapter.kind(node) === "JSXFragment";
   }
   if (kind === "importDecl") return adapter.kind(node) === "ImportDeclaration";

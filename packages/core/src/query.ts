@@ -37,7 +37,8 @@ export type GuardResult =
   | { kind: "review"; reason: DiagnosticInput };
 
 export type WhereContext<Captures extends CaptureMap> = Captures & { symbols: SymbolContext };
-export type EditContext<Captures extends CaptureMap> = Captures & EditControlContext;
+export type EditContext<Captures extends CaptureMap> = Captures &
+  EditControlContext & { target: NodeCapture };
 
 export interface EditControlContext {
   skip(reason: DiagnosticInput | unknown): never;

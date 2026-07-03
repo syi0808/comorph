@@ -17,7 +17,6 @@ testCodemod(buttonProps, {
   `,
   output: `
     import { ActionButton as Button } from "@acme/ui-v2";
-
     export const Save = () => <Button tone="brand" />;
   `,
   assert: assertions,
@@ -36,7 +35,6 @@ testCodemod(buttonProps, {
   `,
   output: `
     import { ActionButton as LegacyButton } from "@acme/ui-v2";
-
     export const Actions = () => (
       <LegacyButton aria-label="save" size="large" tone="accent">
         Save

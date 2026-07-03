@@ -7,6 +7,8 @@ export type ReferenceKind =
   | "identifier"
   | "member"
   | "call-callee"
+  | "member-object"
+  | "member-property"
   | "import-specifier"
   | "export-specifier";
 
@@ -40,6 +42,13 @@ export type ImportBindingKind = "default" | "named" | "namespace";
 export type LanguageId = string;
 export type NodeKind = string;
 export type LiteralValue = string | number | boolean | null;
+
+export interface ReplaceImportInput {
+  to: string;
+  imported?: string;
+  local?: string;
+  preserveLocalName?: boolean;
+}
 
 export interface TemplateNode {
   readonly source: string;
@@ -115,7 +124,23 @@ export interface NodeListCapture<Item extends NodeCapture<any> = NodeCapture> {
 }
 
 export interface ParamListCapture extends NodeListCapture {}
-export interface ArgumentListCapture extends NodeListCapture<ExpressionCapture> {}
+export interface ListEditResult {
+  readonly kind: "ok" | "missing";
+  valueOrSkip(message?: string): void;
+  valueOrReview(message?: string): void;
+  valueOrFail(message?: string): void;
+}
+
+export interface ArgumentListCapture<RawNode = unknown> extends NodeListCapture<
+  ExpressionCapture<RawNode>
+> {
+  set(index: number, value: NodeInput): void;
+  replace(index: number, value: NodeInput): ListEditResult;
+  setDefault(index: number, value: NodeInput): void;
+  append(value: NodeInput): void;
+  remove(index: number): ListEditResult;
+  rest(start: number): readonly ExpressionCapture<RawNode>[];
+}
 export interface BodyCapture extends NodeListCapture<StatementCapture> {}
 export interface JsxPropsCapture extends NodeListCapture {}
 export interface ImportSpecifiersCapture extends NodeListCapture {}
@@ -135,6 +160,8 @@ export interface ReferenceCapture<RawNode = unknown> extends NodeCapture<RawNode
   readonly referenceBrand: true;
   name(): string;
   rename(name: string): void;
+  replaceName(name: string): void;
+  replaceImport(input: ReplaceImportInput): void;
   binding(): BindingReference<RawNode> | undefined;
   importedFrom(source: string, imported?: string): boolean;
   importedAsDefaultFrom(source: string): boolean;

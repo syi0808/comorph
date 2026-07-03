@@ -59,6 +59,12 @@ export const referencePatterns = [
   call`fn(${capture.args("args")})`,
   decl`function fn(${capture.params("params")}) { ${capture.body("body")} }`,
   call`${capture.reference("target")}()`,
+  call`${capture.callee("callee")}()`,
+  jsx.element`<${capture.jsxTag("tag")}>`,
+  expr`${capture.memberObject("memberObject")}.property`,
+  expr`member.${capture.memberProperty("memberProperty")}`,
+  importDecl`import { ${capture.importSpecifier("imported")} } from "pkg"`,
+  exportDecl`export { ${capture.exportSpecifier("exported")} }`,
 ] as const;
 
 export const referenceValues = [
@@ -98,6 +104,8 @@ export function referenceNodeApi(
   args.set(0, literal(1));
   args.append(literal(2));
   args.remove(1);
+  argsCapture.setDefault(0, null);
+  void argsCapture.rest(1);
 
   const elements = arrayElements(list);
   void elements.get(0);
@@ -137,6 +145,8 @@ export function referenceNodeApi(
   void editor.remove("value");
   void editor.has("value");
   void editor.raw();
+  editor.move("before", "after");
+  editor.movePaths({ before: "after" });
 
   const manager = imports();
   manager.addDefault("runtime", "pkg");
@@ -200,6 +210,8 @@ export function referenceSemanticApi(
 ): void {
   void reference.name();
   reference.rename("renamed");
+  reference.replaceName("renamed");
+  reference.replaceImport({ to: "next-package", imported: "renamed" });
   void reference.binding();
   void reference.importedFrom("pkg", "named");
   void reference.importedAsDefaultFrom("pkg");

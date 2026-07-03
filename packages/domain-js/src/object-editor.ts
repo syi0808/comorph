@@ -51,6 +51,8 @@ export interface ObjectEditor {
   set(path: ObjectPathInput, value: AssignableValue, options?: ObjectSetOptions): void;
   trySet(path: ObjectPathInput, value: AssignableValue, options?: ObjectSetOptions): PathSetResult;
   remove(path: ObjectPathInput): PathRemoveResult;
+  move(from: ObjectPathInput, to: ObjectPathInput): PathTakeResult;
+  movePaths(paths: Readonly<Record<string, ObjectPathInput>>): void;
   has(path: ObjectPathInput): PathHasResult;
   raw(): unknown;
 }
@@ -139,6 +141,18 @@ export class ObjectEditorImpl implements ObjectEditor {
       trace: result.trace,
     });
     return { kind: "ok" };
+  }
+
+  move(from: ObjectPathInput, to: ObjectPathInput): PathTakeResult {
+    const value = this.take(from);
+    if (value.kind === "value") this.set(to, value);
+    return value;
+  }
+
+  movePaths(paths: Readonly<Record<string, ObjectPathInput>>): void {
+    for (const [from, to] of Object.entries(paths)) {
+      this.move(from, to).valueOrSkip();
+    }
   }
 
   has(path: ObjectPathInput): PathHasResult {

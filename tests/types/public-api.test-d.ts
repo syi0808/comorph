@@ -11,6 +11,16 @@ import {
   object,
   objectExpr,
 } from "comorph";
+
+const dxPattern = call`${capture.callee("callee")}(${capture.args("args")})`;
+declare const dxQuery: import("comorph").SourceQueryRoot;
+dxQuery.find(dxPattern).edit(({ callee, args, target }) => {
+  callee.replaceName("next");
+  callee.replaceImport({ to: "next-package", imported: "next" });
+  args.setDefault(0, null);
+  args.rest(1);
+  target.remove();
+});
 import type {
   BindingReference as PublicBindingReference,
   LanguageAdapter,

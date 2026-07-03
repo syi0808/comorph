@@ -8,6 +8,7 @@ export type PatternKind =
   | "objectExpr"
   | "arrayExpr"
   | "jsx"
+  | "jsxElement"
   | "importDecl"
   | "exportDecl";
 
