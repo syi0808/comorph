@@ -31,6 +31,10 @@ Express changes through typed nodes and domain APIs.
 
 Use [`comorph`](./packages/comorph) for the public codemod authoring API. [`@comorph/runner`](./packages/runner) and [`@comorph/test-utils`](./packages/test-utils) provide project execution and testing tools. The remaining `@comorph/*` packages expose the framework's individual layers.
 
+## Documentation
+
+Start with the [getting started guide](./docs/guide/getting-started.md), or browse the complete [guides and public API reference](./docs/README.md).
+
 ## License
 
 Comorph is released under the [MIT License](./LICENSE).
