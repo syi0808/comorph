@@ -1,7 +1,7 @@
 {
   "name": "@comorph/parser-oxc",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -37,9 +37,9 @@
     "oxc-parser": "0.138.0"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "@vitest/coverage-v8": "catalog:"
+    "vitest": "catalog:"
   }
 }

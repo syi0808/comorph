@@ -1,6 +1,6 @@
 {
   "name": "@comorph/domain-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Yein Sung <syi778800@gmail.com>",
   "repository": "https://github.com/syi0808/comorph/packages/domain-js",
   "type": "module",
