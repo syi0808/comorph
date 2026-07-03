@@ -24,5 +24,11 @@
     "@comorph/parser-oxc": "workspace:*",
     "@comorph/pattern": "workspace:*",
     "@comorph/types": "workspace:*"
+  },
+  "devDependencies": {
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@vitest/coverage-v8": "catalog:"
   }
 }

@@ -2,9 +2,9 @@
   "name": "comorph-workspace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@9.4.0",
+  "packageManager": "pnpm@11.5.2",
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=22"
   },
   "scripts": {
     "bench": "vitest bench --run --config bench/vitest.config.ts",
@@ -23,25 +23,12 @@
     "lint:fix": "oxlint --fix"
   },
   "devDependencies": {
-    "@comorph/ast": "workspace:*",
-    "@comorph/core": "workspace:*",
-    "@comorph/domain-object": "workspace:*",
-    "@comorph/edit": "workspace:*",
-    "@comorph/engine": "workspace:*",
-    "@comorph/parser-oxc": "workspace:*",
-    "@comorph/patch": "workspace:*",
-    "@comorph/pattern": "workspace:*",
-    "@comorph/test-utils": "workspace:*",
-    "@comorph/types": "workspace:*",
-    "@types/node": "^24.0.0",
-    "@vitest/coverage-v8": "4.1.9",
-    "comorph": "workspace:*",
-    "jscodeshift": "17.3.0",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "vitest": "catalog:",
     "oxfmt": "^0.57.0",
     "oxlint": "^1.72.0",
-    "tsdown": "0.22.3",
     "turbo": "^2.10.2",
-    "typescript": "6.0.3",
-    "vitest": "4.1.9"
+    "typescript": "catalog:"
   }
 }
