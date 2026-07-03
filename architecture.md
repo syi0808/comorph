@@ -110,27 +110,19 @@ comorph/
       src/command.ts
       src/signal.ts
 
-    domain-object/
+    domain-js/
       src/index.ts
-      src/editor.ts
-      src/path.ts
-      src/result.ts
-      src/policy.ts
-      src/resolver.ts
-
-    domain-jsx/
-      src/index.ts
-      src/editor.ts
-      src/result.ts
-
-    domain-imports/
-      src/index.ts
-      src/manager.ts
-      src/result.ts
-
-    domain-expr/
-      src/index.ts
-      src/builder.ts
+      src/object-editor.ts
+      src/object-path.ts
+      src/object-result.ts
+      src/object-policy.ts
+      src/object-resolver.ts
+      src/array.ts
+      src/call.ts
+      src/function.ts
+      src/imports.ts
+      src/jsx.ts
+      src/jsx-children.ts
 
     engine/
       src/index.ts
@@ -279,9 +271,9 @@ transaction과 command buffer 담당.
 
 ---
 
-### `@comorph/domain-object`
+### `@comorph/domain-js`
 
-object migration 도메인 API.
+JavaScript/TypeScript migration 도메인 API.
 
 ```txt
 - object()
@@ -290,33 +282,18 @@ object migration 도메인 API.
 - cfg.set()
 - cfg.remove()
 - valueOrSkip()
-```
-
----
-
-### `@comorph/domain-jsx`
-
-JSX props migration 도메인 API.
-
-```txt
 - jsxProps()
 - props.get()
 - props.take()
 - props.set()
 - props.remove()
-```
-
----
-
-### `@comorph/domain-imports`
-
-import migration 도메인 API.
-
-```txt
 - imports()
 - addDefault()
 - addNamed()
 - removeNamed()
+- callArgs()
+- arrayElements()
+- func()
 ```
 
 ---
@@ -368,10 +345,7 @@ types
   <- pattern
   <- edit
   <- core
-  <- domain-object
-  <- domain-jsx
-  <- domain-imports
-  <- domain-expr
+  <- domain-js
   <- engine
   <- parser-oxc
   <- parser-babel
@@ -386,8 +360,8 @@ types
 ```txt
 1. @comorph/types는 어떤 comorph 패키지에도 의존하지 않는다.
 2. @comorph/pattern은 @comorph/core에 의존하지 않는다.
-3. @comorph/domain-*은 @comorph/core에 의존하지 않는다.
-4. @comorph/core는 @comorph/domain-*을 모른다.
+3. @comorph/domain-js는 @comorph/core에 의존하지 않는다.
+4. @comorph/core는 @comorph/domain-js를 모른다.
 5. @comorph/engine이 core, pattern, edit, patch, parser를 조립한다.
 6. comorph 패키지는 public facade다.
 ```
@@ -1684,7 +1658,7 @@ export function signalToDiagnostic(signal: EditSignal): Diagnostic {
 
 ---
 
-## 14. `@comorph/domain-object`
+## 14. `@comorph/domain-js` object API
 
 ### 핵심 사용법
 
@@ -2538,7 +2512,7 @@ Monorepo:
 - packages/core
 - packages/pattern
 - packages/edit
-- packages/domain-object
+- packages/domain-js
 - packages/engine
 - packages/parser-oxc
 - packages/patch

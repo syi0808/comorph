@@ -20,7 +20,7 @@ export const policy = {
     followImports: false,
     followFunctionReturns: false,
     requireSingleConsumer: true,
-    maxDepth: 1
+    maxDepth: 1,
   } satisfies ObjectPolicyInput,
   balanced: {
     followConst: true,
@@ -28,7 +28,7 @@ export const policy = {
     followImports: false,
     followFunctionReturns: false,
     requireSingleConsumer: true,
-    maxDepth: 2
+    maxDepth: 2,
   } satisfies ObjectPolicyInput,
   aggressive: {
     followConst: true,
@@ -36,6 +36,6 @@ export const policy = {
     followImports: false,
     followFunctionReturns: false,
     requireSingleConsumer: true,
-    maxDepth: 3
-  } satisfies ObjectPolicyInput
+    maxDepth: 3,
+  } satisfies ObjectPolicyInput,
 };

@@ -9,9 +9,9 @@ import type {
   SourceFile,
   Span,
 } from "@comorph/types";
-import type { ObjectPathInput } from "./path.js";
-import { parseObjectPath, stringifyObjectPath } from "./path.js";
-import type { ObjectPolicyInput } from "./policy.js";
+import type { ObjectPathInput } from "./object-path.js";
+import { parseObjectPath, stringifyObjectPath } from "./object-path.js";
+import type { ObjectPolicyInput } from "./object-policy.js";
 import {
   createPathFailure,
   createTakenValue,
@@ -19,8 +19,8 @@ import {
   type PathFailureKind,
   type PathOrigin,
   type TakenValue,
-} from "./result.js";
-import { resolveObjectPath } from "./resolver.js";
+} from "./object-result.js";
+import { resolveObjectPath } from "./object-resolver.js";
 
 export type AssignableValue =
   | TakenValue

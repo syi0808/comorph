@@ -13,14 +13,6 @@ export {
   type WhereContext,
 } from "@comorph/core";
 export {
-  object,
-  policy,
-  type ObjectEditor,
-  type ObjectPolicyInput,
-  type PathTakeResult,
-  type ValueResult,
-} from "@comorph/domain-object";
-export {
   imports,
   jsxProps,
   jsxChildren,
@@ -37,6 +29,12 @@ export {
   type JsxPropsEditor,
   type JsxChildrenEditor,
   type JsxValue,
+  object,
+  policy,
+  type ObjectEditor,
+  type ObjectPolicyInput,
+  type PathTakeResult,
+  type ValueResult,
 } from "@comorph/domain-js";
 export {
   runTransform,

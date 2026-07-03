@@ -1,6 +1,6 @@
 import type { AstAdapter } from "@comorph/ast";
 import type { ObjectPathTrace } from "@comorph/edit";
-import type { PathFailureKind, PathOrigin } from "./result.js";
+import type { PathFailureKind, PathOrigin } from "./object-result.js";
 
 export type ResolvePathResult<RawNode> =
   | {
@@ -68,7 +68,7 @@ export function resolveObjectPath<RawNode>(
           value: member.value,
           index,
           computed: member.computed,
-          shorthand: member.shorthand
+          shorthand: member.shorthand,
         });
       }
     }
@@ -96,7 +96,7 @@ export function resolveObjectPath<RawNode>(
       object: objectNode,
       property: match.node,
       value: match.value,
-      memberIndex: match.index
+      memberIndex: match.index,
     });
 
     if (match.shorthand) origin = { kind: "shorthand-property" };
@@ -117,10 +117,10 @@ export function resolveObjectPath<RawNode>(
     kind: "found",
     trace: {
       rootObject,
-      segments: traceSegments
+      segments: traceSegments,
     },
     value: last.value,
-    origin
+    origin,
   };
 }
 
@@ -133,7 +133,5 @@ export function propertyKey<RawNode>(
     return adapter.identifierName(key);
   }
   const value = adapter.literalValue(key);
-  return typeof value === "string" || typeof value === "number"
-    ? String(value)
-    : undefined;
+  return typeof value === "string" || typeof value === "number" ? String(value) : undefined;
 }

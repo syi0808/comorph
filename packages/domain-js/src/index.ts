@@ -9,3 +9,25 @@ export {
 } from "./function.js";
 export { jsxProps, type JsxPropResult, type JsxPropsEditor, type JsxValue } from "./jsx.js";
 export { jsxChildren, type JsxChildrenEditor } from "./jsx-children.js";
+export {
+  object,
+  ObjectEditorImpl,
+  type AssignableValue,
+  type ObjectEditor,
+  type ObjectSetOptions,
+  type PathHasResult,
+  type PathRemoveResult,
+  type PathSetResult,
+} from "./object-editor.js";
+export { parseObjectPath, stringifyObjectPath, type ObjectPathInput } from "./object-path.js";
+export { policy, type ObjectPolicyInput } from "./object-policy.js";
+export {
+  createPathFailure,
+  createTakenValue,
+  type PathFailure,
+  type PathFailureKind,
+  type PathOrigin,
+  type PathTakeResult,
+  type TakenValue,
+  type ValueResult,
+} from "./object-result.js";

@@ -1,5 +1,5 @@
 import { call, capture, codemod, createOxcParser, object, runTransform } from "comorph";
-import type { ObjectEditor } from "@comorph/domain-object";
+import type { ObjectEditor } from "@comorph/domain-js";
 import { describe, expect, it } from "vitest";
 
 async function editObject(source: string, edit: (editor: ObjectEditor) => void) {

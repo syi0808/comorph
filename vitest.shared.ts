@@ -6,7 +6,6 @@ const packagePaths = {
   "@comorph/ast": "ast",
   "@comorph/core": "core",
   "@comorph/domain-js": "domain-js",
-  "@comorph/domain-object": "domain-object",
   "@comorph/edit": "edit",
   "@comorph/engine": "engine",
   "@comorph/parser-oxc": "parser-oxc",

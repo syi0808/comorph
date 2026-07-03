@@ -33,7 +33,6 @@
   "dependencies": {
     "@comorph/core": "workspace:*",
     "@comorph/domain-js": "workspace:*",
-    "@comorph/domain-object": "workspace:*",
     "@comorph/engine": "workspace:*",
     "@comorph/parser-oxc": "workspace:*",
     "@comorph/pattern": "workspace:*",

@@ -14,7 +14,7 @@ packages/
   core/             codemod 등록 및 query builder
   pattern/          pattern tag와 capture 검증
   edit/             transaction과 command buffer
-  domain-object/    object path 조회 및 편집
+  domain-js/        JavaScript/TypeScript 도메인 조회 및 편집
   engine/           matcher와 transform runner
   parser-oxc/       기본 parser backend
   patch/            command를 source patch로 변환

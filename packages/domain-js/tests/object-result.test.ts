@@ -1,13 +1,5 @@
-import {
-  createPathFailure,
-  parseObjectPath,
-  stringifyObjectPath
-} from "@comorph/domain-object";
-import {
-  FailEditSignal,
-  ReviewEditSignal,
-  SkipEditSignal
-} from "@comorph/edit";
+import { createPathFailure, parseObjectPath, stringifyObjectPath } from "@comorph/domain-js";
+import { FailEditSignal, ReviewEditSignal, SkipEditSignal } from "@comorph/edit";
 import { describe, expect, it } from "vitest";
 
 describe("object path results", () => {
@@ -27,14 +19,11 @@ describe("object path results", () => {
       dynamic: "path.dynamic",
       ambiguous: "path.ambiguous",
       "multiple-consumers": "object.multiple-consumers",
-      unsupported: "path.unsupported"
+      unsupported: "path.unsupported",
     } as const;
 
     for (const [kind, code] of Object.entries(expected)) {
-      const failure = createPathFailure(
-        kind as keyof typeof expected,
-        "config.value",
-      );
+      const failure = createPathFailure(kind as keyof typeof expected, "config.value");
       try {
         failure.valueOrSkip();
       } catch (error) {
@@ -48,8 +37,6 @@ describe("object path results", () => {
     expect(() => createPathFailure("missing", "x").valueOrReview("review")).toThrow(
       ReviewEditSignal,
     );
-    expect(() => createPathFailure("missing", "x").valueOrFail("fail")).toThrow(
-      FailEditSignal,
-    );
+    expect(() => createPathFailure("missing", "x").valueOrFail("fail")).toThrow(FailEditSignal);
   });
 });
