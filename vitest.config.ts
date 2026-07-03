@@ -20,6 +20,7 @@ export default defineConfig({
     },
     projects: [
       "packages/*/vitest.config.ts",
+      "examples/*/vitest.config.ts",
       {
         resolve: {
           alias: sourceAliases,

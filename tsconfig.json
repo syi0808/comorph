@@ -6,6 +6,10 @@
   },
   "include": [
     "packages/**/*.ts",
+    "examples/*/codemods/**/*.ts",
+    "examples/*/dev/**/*.ts",
+    "examples/*/tests/**/*.ts",
+    "examples/*/vitest.config.ts",
     "tests/**/*.ts",
     "vitest.config.ts",
     "vitest.shared.ts",

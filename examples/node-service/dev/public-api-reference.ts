@@ -1,0 +1,204 @@
+import {
+  arrayElements,
+  arrayExpr,
+  arrayValue,
+  call,
+  callArgs,
+  callValue,
+  capture,
+  decl,
+  exportDecl,
+  expr,
+  func,
+  identifier,
+  importDecl,
+  imports,
+  jsx,
+  jsxChildren,
+  jsxProps,
+  literal,
+  object,
+  objectExpr,
+  objectValue,
+  policy,
+  stmt,
+} from "comorph";
+import type {
+  ArgumentListCapture,
+  BindingReference,
+  EditContext,
+  ImportDeclarationNode,
+  JsxPropsCapture,
+  NodeCapture,
+  NodeListCapture,
+  ReferenceCapture,
+  SymbolContext,
+  PathTakeResult,
+} from "comorph";
+import type { WatchHandle, RunCodebaseResult } from "@comorph/runner";
+
+// These patterns are a compact reference for the less common authoring profiles.
+// They are parsed when the example is loaded and used by the static API coverage gate.
+export const referencePatterns = [
+  call`target(${capture.expression("expression")})`,
+  expr`${capture.node("node", objectExpr`{ value: ${capture("value")} }`)}`,
+  stmt`${capture.statement("statement")}`,
+  decl`${capture.declaration("declaration")}`,
+  arrayExpr`[${capture.elements("elements")}]`,
+  jsx`<View ${capture.props("props")} />`,
+  importDecl`import { ${capture.imports("imports")} } from "pkg"`,
+  exportDecl`export { ${capture.exports("exports")} }`,
+  call`optional(${capture.optional("optional", capture.literal("inner"))})`,
+  call`many(${capture.many("many", capture.identifier("item"))})`,
+  call`fn(${capture.args("args")})`,
+  decl`function fn(${capture.params("params")}) { ${capture.body("body")} }`,
+  call`${capture.reference("target")}()`,
+] as const;
+
+export const referenceValues = [
+  identifier("value"),
+  literal("text"),
+  objectValue({ enabled: true }),
+  arrayValue([1, false]),
+  callValue("factory", [null]),
+  expr`factory()`,
+  policy.conservative,
+  policy.balanced,
+  policy.aggressive,
+] as const;
+
+export function referenceNodeApi(
+  node: NodeCapture,
+  list: NodeListCapture,
+  argsCapture: ArgumentListCapture,
+  propsCapture: JsxPropsCapture,
+): void {
+  void node.kind();
+  void node.language();
+  void node.raw();
+  void node.span();
+  void node.text();
+  void node.parent();
+  void node.ancestors();
+  void node.children();
+  void node.is("Identifier");
+  void node.as("Identifier");
+  void node.structurallyEquals(node);
+  void list.at(0);
+
+  const args = callArgs(argsCapture);
+  void args.get(0);
+  void args.take(0);
+  args.set(0, literal(1));
+  args.append(literal(2));
+  args.remove(1);
+
+  const elements = arrayElements(list);
+  void elements.get(0);
+  void elements.take(0);
+  elements.set(0, literal(1));
+  elements.append(literal(2));
+  elements.remove(1);
+
+  const props = jsxProps(propsCapture);
+  void props.get("tone");
+  void props.take("tone");
+  props.set("tone", "brand");
+  props.remove("disabled");
+  void props.has("tone");
+
+  const children = jsxChildren(node);
+  void children.get(0);
+  void children.take(0);
+  children.set(0, jsx`<Child />`);
+  children.append(jsx`<Child />`);
+  children.remove(1);
+
+  const fn = func(node);
+  void fn.params().get(0);
+  fn.params().append(identifier("options"));
+  fn.params().remove(0);
+  fn.body().prepend(stmt`initialize();`);
+  fn.rename("renamed");
+  void fn.isAsync();
+  void fn.isGenerator();
+
+  const editor = object(node);
+  void editor.get("value");
+  void editor.take("value");
+  editor.set("value", true);
+  void editor.trySet("value", false);
+  void editor.remove("value");
+  void editor.has("value");
+  void editor.raw();
+
+  const manager = imports();
+  manager.addDefault("runtime", "pkg");
+  manager.addNamed("named", "pkg");
+  manager.removeNamed("old", "pkg");
+
+  node.before(stmt`before();`);
+  node.after(stmt`after();`);
+  node.replaceWith(expr`replacement`);
+  node.remove();
+}
+
+export function referenceSemanticApi(
+  reference: ReferenceCapture,
+  binding: BindingReference,
+  symbols: SymbolContext,
+): void {
+  void reference.name();
+  reference.rename("renamed");
+  void reference.binding();
+  void reference.importedFrom("pkg", "named");
+  void reference.importedAsDefaultFrom("pkg");
+  void reference.importedAsNamespaceFrom("pkg");
+  void reference.isLocalBinding();
+  void reference.isGlobal();
+  void reference.isShadowed();
+  void reference.declaration();
+  void reference.references();
+
+  void binding.name();
+  void binding.kind();
+  void binding.declaration();
+  void binding.references();
+  void binding.isImport();
+  void binding.importBinding();
+  void binding.isShadowedAt(reference);
+  void symbols.reference("named");
+  void symbols.references("named");
+}
+
+export function referenceControlAndResultApi(
+  context: EditContext<Record<string, never>>,
+  result: PathTakeResult,
+  declaration: ImportDeclarationNode,
+  watch: WatchHandle<RunCodebaseResult>,
+  exerciseFailures: boolean,
+): void {
+  context.diagnostic({
+    code: "edit.reference",
+    message: "Public diagnostic reference.",
+  });
+  if (exerciseFailures) {
+    context.skip("skip");
+    context.review("review");
+    context.fail("fail");
+  }
+  if (result.kind === "value") {
+    void result.value();
+    void result.valueForAssignment();
+    void result.origin();
+  } else if (exerciseFailures) {
+    result.valueOrSkip();
+    result.valueOrReview();
+    result.valueOrFail();
+  }
+  declaration.addNamespace("namespaceImport");
+  declaration.removeIfEmpty();
+  void watch.initial;
+  void watch.latest;
+  void watch.close();
+}

@@ -60,6 +60,17 @@ const result = await runTransform({
 - edit callback 단위 transaction과 command buffer
 - comment-sensitive, missing span, overlapping patch 진단
 
+## E2E examples
+
+[`examples`](./examples/README.md)에는 실제 consumer 프로젝트 형태의 migration example이
+세 개 있다. 각 example은 레거시 코드, codemod 두 개, fixture, project runner와 자동
+repro 생성 환경을 포함한다.
+
+```bash
+corepack pnpm test:examples
+corepack pnpm coverage:examples
+```
+
 구체적인 스펙 대조와 검증 결과는
 [v0 스펙 차이 분석 및 구현 기록](./docs/2026-07-03-v0-spec-gap-implementation.md)에
 정리되어 있다.

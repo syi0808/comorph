@@ -1,0 +1,16 @@
+{
+  "name": "@comorph-example/node-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comorph/runner": "workspace:*",
+    "@comorph/test-utils": "workspace:*",
+    "comorph": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

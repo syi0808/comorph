@@ -5,10 +5,12 @@
   "scripts": {
     "bench": "vitest bench --run --config bench/vitest.config.ts",
     "build": "turbo run build",
-    "check": "corepack pnpm typecheck && corepack pnpm test:types && corepack pnpm test:coverage && corepack pnpm build && corepack pnpm test:dist",
+    "check": "corepack pnpm typecheck && corepack pnpm test:types && corepack pnpm test:coverage && corepack pnpm coverage:examples && corepack pnpm build && corepack pnpm test:dist",
     "test": "corepack pnpm --recursive test",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run --project e2e",
+    "test:examples": "vitest run --project 'example:*' && node scripts/check-example-api-coverage.mjs",
+    "coverage:examples": "node scripts/check-example-api-coverage.mjs",
     "test:dist": "node scripts/smoke-dist.mjs",
     "test:types": "tsc -p tests/types/tsconfig.json && tsc -p tests/runner-types/tsconfig.json",
     "test:watch": "vitest",
