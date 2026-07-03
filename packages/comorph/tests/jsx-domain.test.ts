@@ -47,7 +47,7 @@ describe("JSX props domain", () => {
     ["<Button color={color} />", "jsx.dynamic"],
     ['<Button color="default" {...props} />', "jsx.spread"],
     ['<Button color="default" color="primary" />', "jsx.ambiguous"],
-  ])("reviews unsafe prop input %s", async (element, code) => {
+  ])("reviews unsafe prop input %s", async (element) => {
     const transform = codemod("unsafe-jsx", ({ files }) => {
       files
         .tsx()
@@ -66,9 +66,7 @@ describe("JSX props domain", () => {
     });
 
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ code, severity: "review" }),
-    );
+    expect(result.diagnostics).toMatchSnapshot();
   });
 
   it("rolls back a take when the target prop already exists", async () => {
@@ -90,7 +88,17 @@ describe("JSX props domain", () => {
     });
 
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("jsx.target-exists");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "jsx.target-exists",
+          "confidence": "needs-review",
+          "file": "input.tsx",
+          "message": "JSX prop "variant" already exists.",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("edits JSX children", async () => {
@@ -152,7 +160,17 @@ describe("JSX props domain", () => {
       files: [{ path: "input.tsx", source }],
     });
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("jsx.dynamic");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "jsx.dynamic",
+          "confidence": "needs-review",
+          "file": "input.tsx",
+          "message": "No JSX value mapping exists for "unknown".",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("rejects children appended to self-closing elements", async () => {
@@ -169,6 +187,16 @@ describe("JSX props domain", () => {
       files: [{ path: "input.tsx", source }],
     });
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("engine.internal-error");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.internal-error",
+          "confidence": "unsafe",
+          "file": "input.tsx",
+          "message": "Self-closing JSX elements cannot receive children.",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 });

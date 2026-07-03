@@ -1,8 +1,4 @@
-import {
-  captureRuntime,
-  createSourceIndex,
-  type AstAdapter
-} from "@comorph/ast";
+import { captureRuntime, createSourceIndex, type AstAdapter } from "@comorph/ast";
 import { planPatches } from "@comorph/patch";
 import { describe, expect, it } from "vitest";
 
@@ -13,18 +9,28 @@ describe("patch planner diagnostics", () => {
       {
         sourceFile,
         adapter: {} as AstAdapter<object>,
-        sourceIndex: createSourceIndex(sourceFile.source)
+        sourceIndex: createSourceIndex(sourceFile.source),
       },
       [
         {
           kind: "object.remove-property",
           path: "missing",
-          target: {}
-        }
-      ]
+          target: {},
+        },
+      ],
     );
     expect(plan.patches).toEqual([]);
-    expect(plan.diagnostics[0]?.code).toBe("patch.missing-span");
+    expect(plan.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.missing-span",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "A source span is missing for missing; no changes were applied.",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("turns an invalid UTF-8 capture span into a diagnostic", () => {
@@ -33,9 +39,9 @@ describe("patch planner diagnostics", () => {
     const target = {
       [captureRuntime]: {
         adapter: {} as AstAdapter<object>,
-        sourceIndex
+        sourceIndex,
       },
-      span: () => ({ start: 1, end: 2, unit: "utf8-byte" as const })
+      span: () => ({ start: 1, end: 2, unit: "utf8-byte" as const }),
     };
 
     expect(() =>
@@ -43,21 +49,31 @@ describe("patch planner diagnostics", () => {
         {
           sourceFile,
           adapter: {} as AstAdapter<object>,
-          sourceIndex
+          sourceIndex,
         },
-        [{ kind: "node.replace", target, value: 1 }]
-      )
+        [{ kind: "node.replace", target, value: 1 }],
+      ),
     ).not.toThrow();
 
     const plan = planPatches(
       {
         sourceFile,
         adapter: {} as AstAdapter<object>,
-        sourceIndex
+        sourceIndex,
       },
-      [{ kind: "node.replace", target, value: 1 }]
+      [{ kind: "node.replace", target, value: 1 }],
     );
     expect(plan.patches).toEqual([]);
-    expect(plan.diagnostics[0]?.code).toBe("patch.missing-span");
+    expect(plan.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.missing-span",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "A source span is missing for node replacement; no changes were applied.",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 });

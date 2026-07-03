@@ -92,9 +92,14 @@ describe("typed JS node methods", () => {
       "import:pkg:3",
       "export:pkg:1",
     ]);
-    expect(result.files[0]?.output).toContain(
-      'import existing, { one, target, two as second } from "pkg";',
-    );
+    expect(result.files[0]?.output).toMatchInlineSnapshot(`
+      "import existing, { one, target, two as second } from "pkg";
+      export { one } from "pkg";
+      const value = object.member;
+      async function fn(input) {}
+      target(1);
+      "
+    `);
   });
 
   it("removes empty side-effect imports through the typed node API", async () => {

@@ -422,10 +422,14 @@ describe("call matcher", () => {
       ],
     });
 
-    expect(seen.filter((item) => item === "identifier")).toHaveLength(1);
-    expect(seen).toContain("object.method");
-    expect(seen).toContain("import");
-    expect(seen).toContain("export");
+    expect(seen).toMatchInlineSnapshot(`
+      [
+        "identifier",
+        "object.method",
+        "import",
+        "export",
+      ]
+    `);
   });
 
   it("returns the declaration and references for a resolved binding", async () => {

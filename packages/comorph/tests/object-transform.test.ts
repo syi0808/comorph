@@ -1,11 +1,4 @@
-import {
-  call,
-  capture,
-  codemod,
-  createOxcParser,
-  object,
-  runTransform
-} from "comorph";
+import { call, capture, codemod, createOxcParser, object, runTransform } from "comorph";
 import { describe, expect, it } from "vitest";
 
 const migrate = codemod("object-path-migration", ({ files }) => {
@@ -23,11 +16,11 @@ async function transform(source: string) {
   const result = await runTransform({
     transform: migrate,
     parser: createOxcParser(),
-    files: [{ path: "vite.config.ts", source }]
+    files: [{ path: "vite.config.ts", source }],
   });
   return {
     output: result.files[0]?.output,
-    diagnostics: result.diagnostics
+    diagnostics: result.diagnostics,
   };
 }
 
@@ -103,9 +96,17 @@ defineConfig({ helloWorld: true });
 `;
     const result = await transform(input);
     expect(result.output).toBe(input);
-    expect(result.diagnostics.map((item) => item.code)).toContain(
-      "path.overridden-by-spread",
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "path.overridden-by-spread",
+          "confidence": "safe",
+          "file": "vite.config.ts",
+          "message": "Object path "hello.world" may be overridden by a later spread.",
+          "severity": "skipped",
+        },
+      ]
+    `);
   });
 
   it("rolls back take when the target already exists", async () => {
@@ -116,25 +117,51 @@ defineConfig({ helloWorld: true });
 `;
     const result = await transform(input);
     expect(result.output).toBe(input);
-    expect(result.diagnostics.map((item) => item.code)).toContain(
-      "path.target-exists",
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "path.target-exists",
+          "confidence": "needs-review",
+          "file": "vite.config.ts",
+          "message": "Object path "helloWorld" already exists.",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("reports a missing source path", async () => {
     const input = "defineConfig({ hello: {} });\n";
     const result = await transform(input);
     expect(result.output).toBe(input);
-    expect(result.diagnostics.map((item) => item.code)).toContain("path.missing");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "path.missing",
+          "confidence": "safe",
+          "file": "vite.config.ts",
+          "message": "Object path "hello.world" does not exist.",
+          "severity": "skipped",
+        },
+      ]
+    `);
   });
 
   it("reports a path that may come from a spread", async () => {
     const input = "defineConfig({ ...base });\n";
     const result = await transform(input);
     expect(result.output).toBe(input);
-    expect(result.diagnostics.map((item) => item.code)).toContain(
-      "path.from-spread",
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "path.from-spread",
+          "confidence": "safe",
+          "file": "vite.config.ts",
+          "message": "Object path "hello.world" may come from a spread.",
+          "severity": "skipped",
+        },
+      ]
+    `);
   });
 
   it("does not move comment-sensitive properties", async () => {
@@ -145,8 +172,31 @@ defineConfig({ helloWorld: true });
 `;
     const result = await transform(input);
     expect(result.output).toBe(input);
-    expect(result.diagnostics.map((item) => item.code)).toContain(
-      "patch.comment-sensitive",
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.comment-sensitive",
+          "confidence": "needs-review",
+          "file": "vite.config.ts",
+          "message": "The edit touches a comment-sensitive range; no changes were applied.",
+          "range": {
+            "end": 61,
+            "start": 14,
+          },
+          "severity": "review",
+        },
+        {
+          "code": "patch.comment-sensitive",
+          "confidence": "needs-review",
+          "file": "vite.config.ts",
+          "message": "The edit touches a comment-sensitive range; no changes were applied.",
+          "range": {
+            "end": 61,
+            "start": 14,
+          },
+          "severity": "review",
+        },
+      ]
+    `);
   });
 });

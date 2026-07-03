@@ -21,17 +21,25 @@ describe("engine control flow and diagnostics", () => {
       throw new Error("setup exploded");
     });
     const result = await run(transform);
-    expect(result.files[0]).toMatchObject({
-      source,
-      output: source,
-      changed: false,
-      matches: 0,
-    });
-    expect(result.diagnostics[0]).toMatchObject({
-      code: "engine.internal-error",
-      message: "setup exploded",
-    });
-    expect(result.diagnostics[0]?.file).toBeUndefined();
+    expect(result.files[0]).toMatchInlineSnapshot(`
+      {
+        "changed": false,
+        "matches": 0,
+        "output": "target(1);
+      ",
+        "path": "input.ts",
+        "source": "target(1);
+      ",
+      }
+    `);
+    expect(result.diagnostics[0]).toMatchInlineSnapshot(`
+      {
+        "code": "engine.internal-error",
+        "confidence": "unsafe",
+        "message": "setup exploded",
+        "severity": "failed",
+      }
+    `);
   });
 
   it("collects setup and edit diagnostics", async () => {
@@ -50,14 +58,30 @@ describe("engine control flow and diagnostics", () => {
         });
     });
     const result = await run(transform);
-    expect(result.diagnostics.map((item) => item.code)).toEqual(["path.missing", "path.dynamic"]);
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "path.missing",
+          "confidence": "needs-review",
+          "message": "setup",
+          "severity": "review",
+        },
+        {
+          "code": "path.dynamic",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "edit",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it.each([
     ["skip", "skipped"],
     ["review", "review"],
     ["fail", "failed"],
-  ] as const)("rolls back an edit after %s", async (method, severity) => {
+  ] as const)("rolls back an edit after %s", async (method, _severity) => {
     const transform = codemod(method, ({ files }) => {
       files
         .ts()
@@ -72,7 +96,7 @@ describe("engine control flow and diagnostics", () => {
     });
     const result = await run(transform);
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.severity).toBe(severity);
+    expect(result.diagnostics).toMatchSnapshot();
   });
 
   it.each([
@@ -81,7 +105,7 @@ describe("engine control flow and diagnostics", () => {
     ["fail", "failed"],
   ] as const)(
     "does not allow a diagnostic input to override %s severity",
-    async (method, severity) => {
+    async (method, _severity) => {
       const transform = codemod(`${method}-severity`, ({ files }) => {
         files
           .ts()
@@ -96,7 +120,7 @@ describe("engine control flow and diagnostics", () => {
       });
 
       const result = await run(transform);
-      expect(result.diagnostics[0]?.severity).toBe(severity);
+      expect(result.diagnostics).toMatchSnapshot();
     },
   );
 
@@ -118,8 +142,28 @@ describe("engine control flow and diagnostics", () => {
         })
         .edit(() => {});
     });
-    expect((await run(editFailure)).diagnostics[0]?.message).toBe("edit exploded");
-    expect((await run(predicateFailure)).diagnostics[0]?.message).toBe("predicate exploded");
+    expect((await run(editFailure)).diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "edit exploded",
+          "severity": "failed",
+        },
+      ]
+    `);
+    expect((await run(predicateFailure)).diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "predicate exploded",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 
   it("continues with later files after an unexpected planning error", async () => {
@@ -149,11 +193,15 @@ describe("engine control flow and diagnostics", () => {
     });
 
     expect(result.files.map((file) => file.output)).toEqual([source, "target(2);\n"]);
-    expect(result.diagnostics[0]).toMatchObject({
-      code: "engine.internal-error",
-      file: "broken.ts",
-      message: "planning exploded",
-    });
+    expect(result.diagnostics[0]).toMatchInlineSnapshot(`
+      {
+        "code": "engine.internal-error",
+        "confidence": "unsafe",
+        "file": "broken.ts",
+        "message": "planning exploded",
+        "severity": "failed",
+      }
+    `);
   });
 
   it("does not execute transforms on parse failures", async () => {
@@ -171,7 +219,17 @@ describe("engine control flow and diagnostics", () => {
       files: [{ path: "broken.ts", source: "const = ;" }],
     });
     expect(result.files[0]?.changed).toBe(false);
-    expect(result.diagnostics[0]?.code).toBe("engine.parse-error");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.parse-error",
+          "confidence": "unsafe",
+          "file": "broken.ts",
+          "message": "Unexpected token",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 
   it("turns parser exceptions into internal diagnostics", async () => {
@@ -186,16 +244,26 @@ describe("engine control flow and diagnostics", () => {
       parser,
       files: [{ path: "input.ts", source }],
     });
-    expect(result.files[0]).toMatchObject({
-      output: source,
-      changed: false,
-      matches: 0,
-    });
-    expect(result.diagnostics[0]).toMatchObject({
-      code: "engine.internal-error",
-      file: "input.ts",
-      message: "parser exploded",
-    });
+    expect(result.files[0]).toMatchInlineSnapshot(`
+      {
+        "changed": false,
+        "matches": 0,
+        "output": "target(1);
+      ",
+        "path": "input.ts",
+        "source": "target(1);
+      ",
+      }
+    `);
+    expect(result.diagnostics[0]).toMatchInlineSnapshot(`
+      {
+        "code": "engine.internal-error",
+        "confidence": "unsafe",
+        "file": "input.ts",
+        "message": "parser exploded",
+        "severity": "failed",
+      }
+    `);
   });
 
   it("replaces captures and compares their source structure", async () => {
@@ -232,7 +300,7 @@ describe("engine control flow and diagnostics", () => {
             isLiteral: value.is("Literal"),
             asLiteral: value.as("Literal") === value,
             asCall: value.as("CallExpression"),
-            raw: value.raw(),
+            rawKind: (value.raw() as { type?: unknown }).type,
             span: value.span(),
           });
         });
@@ -240,17 +308,29 @@ describe("engine control flow and diagnostics", () => {
 
     await run(transform);
 
-    expect(seen[0]).toMatchObject({
-      kind: "Literal",
-      language: "typescript",
-      text: "1",
-      parent: "CallExpression",
-      ancestors: ["CallExpression", "ExpressionStatement", "Program"],
-      children: 0,
-      isLiteral: true,
-      asLiteral: true,
-      asCall: undefined,
-    });
+    expect(seen[0]).toMatchInlineSnapshot(`
+      {
+        "ancestors": [
+          "CallExpression",
+          "ExpressionStatement",
+          "Program",
+        ],
+        "asCall": undefined,
+        "asLiteral": true,
+        "children": 0,
+        "isLiteral": true,
+        "kind": "Literal",
+        "language": "typescript",
+        "parent": "CallExpression",
+        "rawKind": "Literal",
+        "span": {
+          "end": 8,
+          "start": 7,
+          "unit": "utf16-code-unit",
+        },
+        "text": "1",
+      }
+    `);
   });
 
   it("compares AST structure independently from formatting", async () => {
@@ -357,13 +437,17 @@ describe("engine control flow and diagnostics", () => {
     });
 
     expect(edited).toEqual(["pass()"]);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "where.rejected",
-        severity: "review",
-        message: "manual review required",
-      }),
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "where.rejected",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "manual review required",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("serializes template and value builders as node inputs", async () => {
@@ -498,15 +582,31 @@ describe("engine control flow and diagnostics", () => {
 
     const result = await run(transform);
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "patch.overlap",
-        severity: "review",
-      }),
-    );
-    expect(result.diagnostics).not.toContainEqual(
-      expect.objectContaining({ code: "engine.internal-error" }),
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.overlap",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "Multiple edits target overlapping source ranges; no changes were applied.",
+          "range": {
+            "end": 8,
+            "start": 7,
+          },
+          "related": [
+            {
+              "file": "input.ts",
+              "message": "Overlapping edit starts here.",
+              "range": {
+                "end": 8,
+                "start": 7,
+              },
+            },
+          ],
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("rejects empty codemod names", () => {

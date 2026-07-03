@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`engine control flow and diagnostics > does not allow a diagnostic input to override fail severity 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "unsafe",
+    "file": "input.ts",
+    "message": "fail",
+    "severity": "failed",
+  },
+]
+`;
+
+exports[`engine control flow and diagnostics > does not allow a diagnostic input to override review severity 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "needs-review",
+    "file": "input.ts",
+    "message": "review",
+    "severity": "review",
+  },
+]
+`;
+
+exports[`engine control flow and diagnostics > does not allow a diagnostic input to override skip severity 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "needs-review",
+    "file": "input.ts",
+    "message": "skip",
+    "severity": "skipped",
+  },
+]
+`;
+
+exports[`engine control flow and diagnostics > rolls back an edit after fail 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "unsafe",
+    "file": "input.ts",
+    "message": "fail",
+    "severity": "failed",
+  },
+]
+`;
+
+exports[`engine control flow and diagnostics > rolls back an edit after review 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "needs-review",
+    "file": "input.ts",
+    "message": "review",
+    "severity": "review",
+  },
+]
+`;
+
+exports[`engine control flow and diagnostics > rolls back an edit after skip 1`] = `
+[
+  {
+    "code": "path.unsupported",
+    "confidence": "needs-review",
+    "file": "input.ts",
+    "message": "skip",
+    "severity": "skipped",
+  },
+]
+`;

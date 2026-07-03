@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { codemod } from "@comorph/core";
 import { call, capture } from "@comorph/pattern";
 import { createOxcParser } from "@comorph/parser-oxc";
@@ -61,13 +61,18 @@ describe("runCodebase", () => {
       failed: 0,
       repros: 0,
     });
-    expect(result.files[0]).toMatchObject({
-      path: "src/a.ts",
-      output: "target(2);\n",
-      changed: true,
-      matches: 1,
-      diagnostics: [],
-    });
+    expect(result.files[0]).toMatchInlineSnapshot(`
+      {
+        "changed": true,
+        "diagnostics": [],
+        "matches": 1,
+        "output": "target(2);
+      ",
+        "path": "src/a.ts",
+        "source": "target(1);
+      ",
+      }
+    `);
     expect(await readFile(join(root, "src/a.ts"), "utf8")).toBe("target(1);\n");
   });
 
@@ -117,14 +122,46 @@ describe("runCodebase", () => {
       assert: { noInternalError: true },
     });
 
-    expect(parse.diagnostics.map((diagnostic) => diagnostic.code)).toContain("assert.parse-output");
-    expect(idempotent.diagnostics.map((diagnostic) => diagnostic.code)).toContain(
-      "assert.idempotent",
-    );
-    expect(internal.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
-      "engine.internal-error",
-      "assert.internal-error",
-    ]);
+    expect(parse.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "assert.parse-output",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "The transformed output could not be parsed: Empty parenthesized expression",
+          "severity": "failed",
+        },
+      ]
+    `);
+    expect(idempotent.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "assert.idempotent",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "Applying the transform to its output produced another change.",
+          "severity": "failed",
+        },
+      ]
+    `);
+    expect(internal.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "boom",
+          "severity": "failed",
+        },
+        {
+          "code": "assert.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "The transform reported engine.internal-error.",
+          "severity": "failed",
+        },
+      ]
+    `);
     expect(parse.summary.failed).toBe(1);
   });
 
@@ -144,12 +181,17 @@ describe("runCodebase", () => {
       root,
       assert: { idempotent: true, noInternalError: true },
     });
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "assert.internal-error",
-        message: "The idempotency pass reported engine.internal-error.",
-      }),
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "assert.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "The idempotency pass reported engine.internal-error.",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 
   it("converts parser exceptions into runner assertion diagnostics", async () => {
@@ -166,11 +208,31 @@ describe("runCodebase", () => {
       parser,
       assert: { parseOutput: true, noInternalError: true },
     });
-    expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
-      "engine.internal-error",
-      "assert.internal-error",
-      "assert.parse-output",
-    ]);
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "custom parser failed",
+          "severity": "failed",
+        },
+        {
+          "code": "assert.internal-error",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "The transform reported engine.internal-error.",
+          "severity": "failed",
+        },
+        {
+          "code": "assert.parse-output",
+          "confidence": "unsafe",
+          "file": "input.ts",
+          "message": "The output parser threw: custom parser failed",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 
   it("saves and minimizes automatically captured failures", async () => {
@@ -198,14 +260,47 @@ describe("runCodebase", () => {
     });
 
     expect(result.repros).toHaveLength(1);
-    expect(result.repros[0]).toMatchObject({
-      reason: "internal-error",
-      minimized: true,
-    });
+    expect({ ...result.repros[0], path: basename(result.repros[0]!.path) }).toMatchInlineSnapshot(`
+        {
+          "diagnostic": {
+            "code": "engine.internal-error",
+            "confidence": "unsafe",
+            "file": "input.ts",
+            "message": "boom",
+            "severity": "failed",
+          },
+          "minimized": true,
+          "path": "internal-error-22edade82b.test.ts",
+          "reason": "internal-error",
+        }
+      `);
     const content = await readFile(result.repros[0]!.path, "utf8");
-    expect(content).toContain('import transform from "../transform.js"');
-    expect(content).toContain('input: "target(1);"');
-    expect(content).toContain('"noInternalError": true');
+    expect(content).toMatchInlineSnapshot(`
+      "import { testCodemod } from "@comorph/test-utils";
+      import transform from "../transform.js";
+
+      export const reproMetadata = {
+        "reason": "internal-error",
+        "diagnostic": {
+          "code": "engine.internal-error",
+          "severity": "failed",
+          "message": "boom"
+        }
+      } as const;
+
+      testCodemod(transform, {
+        name: "repro: internal-error in input.ts",
+        fileName: "input.ts",
+        input: "target(1);",
+        unchanged: true,
+        assert: {
+          "parseOutput": false,
+          "idempotent": false,
+          "noInternalError": true
+        },
+      });
+      "
+    `);
   });
 
   it("captures a transform setup failure as a global framework repro", async () => {
@@ -219,10 +314,14 @@ describe("runCodebase", () => {
       repro: { save: true, dir: "repros" },
     });
     expect(result.summary.failed).toBe(1);
-    expect(result.diagnostics[0]).toMatchObject({
-      code: "engine.internal-error",
-      message: "setup failed",
-    });
+    expect(result.diagnostics[0]).toMatchInlineSnapshot(`
+      {
+        "code": "engine.internal-error",
+        "confidence": "unsafe",
+        "message": "setup failed",
+        "severity": "failed",
+      }
+    `);
     expect(result.repros).toHaveLength(1);
     expect(result.repros[0]?.reason).toBe("internal-error");
   });
@@ -246,11 +345,19 @@ describe("project commands", () => {
       commands: [{ name: "check transformed file", command }],
     });
 
-    expect(result.commands[0]).toMatchObject({
-      name: "check transformed file",
-      passed: true,
-      exitCode: 0,
-    });
+    expect(stableCommand(result.commands[0]!)).toMatchInlineSnapshot(`
+      {
+        "command": "node -e "const fs=require('node:fs');process.exit(fs.readFileSync('src/input.ts','utf8').includes('target(2)')?0:1)"",
+        "cwd": "<cwd>",
+        "durationMs": "<duration>",
+        "exitCode": 0,
+        "name": "check transformed file",
+        "passed": true,
+        "stderr": "",
+        "stdout": "",
+        "timedOut": false,
+      }
+    `);
     expect(await readFile(join(root, "src/input.ts"), "utf8")).toBe("target(1);\n");
   });
 
@@ -263,20 +370,63 @@ describe("project commands", () => {
       repro: { save: true, dir: "repros" },
     });
 
-    expect(result.commands[0]).toMatchObject({
-      passed: false,
-      exitCode: 3,
-      stderr: "semantic failure\n",
-    });
-    expect(result.diagnostics.at(-1)).toMatchObject({
-      code: "project.command-failed",
-      severity: "failed",
-      file: "input.ts",
-    });
+    expect(stableCommand(result.commands[0]!)).toMatchInlineSnapshot(`
+      {
+        "command": "node -e "console.error('semantic failure');process.exit(3)"",
+        "cwd": "<cwd>",
+        "durationMs": "<duration>",
+        "exitCode": 3,
+        "name": "node -e "console.error('semantic failure');process.exit(3)"",
+        "passed": false,
+        "stderr": "semantic failure
+      ",
+        "stdout": "",
+        "timedOut": false,
+      }
+    `);
+    expect(result.diagnostics.at(-1)).toMatchInlineSnapshot(`
+      {
+        "code": "project.command-failed",
+        "confidence": "unsafe",
+        "file": "input.ts",
+        "hint": "semantic failure",
+        "message": "Project command "node -e "console.error('semantic failure');process.exit(3)"" failed with exit code 3.",
+        "severity": "failed",
+      }
+    `);
     expect(result.repros.at(-1)?.reason).toBe("project-command-failed");
-    expect(await readFile(result.repros.at(-1)!.path, "utf8")).toContain(
-      '"command": "node -e \\"console.error(\'semantic failure\');process.exit(3)\\""',
-    );
+    expect(await readFile(result.repros.at(-1)!.path, "utf8")).toMatchInlineSnapshot(`
+      "import { testCodemod } from "@comorph/test-utils";
+      import transform from "../transform";
+
+      export const reproMetadata = {
+        "reason": "project-command-failed",
+        "diagnostic": {
+          "code": "project.command-failed",
+          "severity": "failed",
+          "message": "Project command \\"node -e \\"console.error('semantic failure');process.exit(3)\\"\\" failed with exit code 3."
+        },
+        "command": {
+          "name": "node -e \\"console.error('semantic failure');process.exit(3)\\"",
+          "command": "node -e \\"console.error('semantic failure');process.exit(3)\\"",
+          "exitCode": 3,
+          "timedOut": false
+        }
+      } as const;
+
+      testCodemod(transform, {
+        name: "repro: project command \\"node -e \\"console.error('semantic failure');process.exit(3)\\"\\" failed",
+        fileName: "input.ts",
+        input: "target(1);\\n",
+        output: "target(2);\\n",
+        assert: {
+          "parseOutput": false,
+          "idempotent": false,
+          "noInternalError": false
+        },
+      });
+      "
+    `);
   });
 
   it("minimizes a project repro by rerunning the failed command", async () => {
@@ -293,7 +443,38 @@ describe("project commands", () => {
     });
     expect(result.repros).toHaveLength(1);
     expect(result.repros[0]?.minimized).toBe(true);
-    expect(await readFile(result.repros[0]!.path, "utf8")).toContain('input: "target(1);"');
+    expect(await readFile(result.repros[0]!.path, "utf8")).toMatchInlineSnapshot(`
+      "import { testCodemod } from "@comorph/test-utils";
+      import transform from "../transform";
+
+      export const reproMetadata = {
+        "reason": "project-command-failed",
+        "diagnostic": {
+          "code": "project.command-failed",
+          "severity": "failed",
+          "message": "Project command \\"semantic check\\" failed with exit code 1."
+        },
+        "command": {
+          "name": "semantic check",
+          "command": "node -e \\"const fs=require('node:fs');process.exit(fs.readFileSync('input.ts','utf8').includes('target(2)')?1:0)\\"",
+          "exitCode": 1,
+          "timedOut": false
+        }
+      } as const;
+
+      testCodemod(transform, {
+        name: "repro: project command \\"semantic check\\" failed",
+        fileName: "input.ts",
+        input: "target(1);",
+        output: "target(2);",
+        assert: {
+          "parseOutput": false,
+          "idempotent": false,
+          "noInternalError": false
+        },
+      });
+      "
+    `);
   });
 
   it("rejects command working directories outside the staged project", async () => {
@@ -303,11 +484,19 @@ describe("project commands", () => {
       root,
       commands: [{ command: 'node -e "process.exit(0)"', cwd: ".." }],
     });
-    expect(result.commands[0]).toMatchObject({
-      passed: false,
-      exitCode: null,
-      stderr: "Project command cwd must stay inside the project root.",
-    });
+    expect(stableCommand(result.commands[0]!)).toMatchInlineSnapshot(`
+      {
+        "command": "node -e "process.exit(0)"",
+        "cwd": "<cwd>",
+        "durationMs": "<duration>",
+        "exitCode": null,
+        "name": "node -e "process.exit(0)"",
+        "passed": false,
+        "stderr": "Project command cwd must stay inside the project root.",
+        "stdout": "",
+        "timedOut": false,
+      }
+    `);
   });
 
   it("runs commands in-place after an explicitly requested write", async () => {
@@ -338,12 +527,23 @@ describe("project commands", () => {
         },
       ],
     });
-    expect(result.commands[0]).toMatchObject({
-      name: "slow command",
-      passed: false,
-      timedOut: true,
-    });
-    expect(result.diagnostics.at(-1)?.message).toContain("after timing out");
+    expect(stableCommand(result.commands[0]!)).toMatchInlineSnapshot(`
+      {
+        "command": "node -e "setInterval(()=>{},1000)"",
+        "cwd": "<cwd>",
+        "durationMs": "<duration>",
+        "exitCode": null,
+        "name": "slow command",
+        "passed": false,
+        "signal": "SIGTERM",
+        "stderr": "",
+        "stdout": "",
+        "timedOut": true,
+      }
+    `);
+    expect(result.diagnostics.at(-1)?.message).toMatchInlineSnapshot(
+      `"Project command "slow command" failed after timing out."`,
+    );
   });
 });
 
@@ -366,10 +566,17 @@ describe("repro APIs", () => {
       file,
       failure: { reason: "internal-error", file },
     });
-    expect(result).toMatchObject({
-      minimized: true,
-      file: { source: "target(1);" },
-    });
+    expect(result).toMatchInlineSnapshot(`
+      {
+        "file": {
+          "output": "target(1);",
+          "path": "input.ts",
+          "source": "target(1);",
+        },
+        "minimized": true,
+        "reason": "internal-error",
+      }
+    `);
   });
 
   it.each([
@@ -402,11 +609,7 @@ describe("repro APIs", () => {
       file,
       failure: { reason, file },
     });
-    expect(result).toMatchObject({
-      reason,
-      minimized: true,
-      file: { source: "target(1);" },
-    });
+    expect(result).toMatchSnapshot();
   });
 
   it("leaves non-reproducible and project-command failures unchanged", async () => {
@@ -440,8 +643,27 @@ describe("repro APIs", () => {
       },
     });
     const content = await readFile(saved.path, "utf8");
-    expect(content).toContain('name: "repro: manual in input.ts"');
-    expect(content).toContain('output: "target(2);"');
+    expect(content).toMatchInlineSnapshot(`
+      "import { testCodemod } from "@comorph/test-utils";
+      import transform from "../transform";
+
+      export const reproMetadata = {
+        "reason": "manual"
+      } as const;
+
+      testCodemod(transform, {
+        name: "repro: manual in input.ts",
+        fileName: "input.ts",
+        input: "target(1);",
+        output: "target(2);",
+        assert: {
+          "parseOutput": false,
+          "idempotent": false,
+          "noInternalError": false
+        },
+      });
+      "
+    `);
 
     await writeFile(saved.path, "// user-owned repro\n", "utf8");
     const same = await saveRepro({
@@ -531,4 +753,12 @@ async function project(files: Record<string, string>): Promise<string> {
     await writeFile(absolute, source, "utf8");
   }
   return root;
+}
+
+function stableCommand<T extends { cwd: string; durationMs: number }>(command: T) {
+  return {
+    ...command,
+    cwd: "<cwd>",
+    durationMs: "<duration>",
+  };
 }

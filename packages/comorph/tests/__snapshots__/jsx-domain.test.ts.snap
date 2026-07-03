@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`JSX props domain > reviews unsafe prop input <Button color="default" {...props} /> 1`] = `
+[
+  {
+    "code": "jsx.spread",
+    "confidence": "needs-review",
+    "file": "input.tsx",
+    "message": "JSX prop "color" is spread and cannot be edited safely.",
+    "severity": "review",
+  },
+]
+`;
+
+exports[`JSX props domain > reviews unsafe prop input <Button color="default" color="primary" /> 1`] = `
+[
+  {
+    "code": "jsx.ambiguous",
+    "confidence": "needs-review",
+    "file": "input.tsx",
+    "message": "JSX prop "color" is ambiguous and cannot be edited safely.",
+    "severity": "review",
+  },
+]
+`;
+
+exports[`JSX props domain > reviews unsafe prop input <Button color={color} /> 1`] = `
+[
+  {
+    "code": "jsx.dynamic",
+    "confidence": "needs-review",
+    "file": "input.tsx",
+    "message": "JSX prop "color" is dynamic and cannot be edited safely.",
+    "severity": "review",
+  },
+]
+`;

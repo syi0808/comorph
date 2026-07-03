@@ -77,12 +77,17 @@ describe("import domain", () => {
     });
 
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "patch.comment-sensitive",
-        severity: "review",
-      }),
-    );
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.comment-sensitive",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "Import from "pkg" has attached comments and was not changed.",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("merges default, namespace, side-effect, and type-only import shapes", async () => {
@@ -115,10 +120,14 @@ describe("import domain", () => {
         },
       ],
     });
-    expect(result.files[0]?.output).toContain('import current, { added } from "pkg";');
-    expect(result.files[0]?.output).toContain('import fallback, * as ns from "space";');
-    expect(result.files[0]?.output).toContain('import { sideValue } from "side";');
-    expect(result.files[0]?.output).toContain('import { RuntimeType } from "types";');
+    expect(result.files[0]?.output).toMatchInlineSnapshot(`
+      "import { RuntimeType } from "types";
+      import current, { added } from "pkg";
+      import fallback, * as ns from "space";
+      import { sideValue } from "side";
+      import type { RuntimeType } from "types";
+      "
+    `);
   });
 
   it("reviews conflicting default imports", async () => {
@@ -135,6 +144,16 @@ describe("import domain", () => {
       files: [{ path: "input.ts", source }],
     });
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("import.target-exists");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "import.target-exists",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "A default import from "pkg" already exists as "current".",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 });

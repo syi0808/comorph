@@ -66,11 +66,15 @@ describe("runFixture", () => {
       output: "target(2);",
     });
 
-    expect(result.files[0]).toMatchObject({
-      path: "input.ts",
-      output: "target(2);",
-      matches: 1,
-    });
+    expect(result.files[0]).toMatchInlineSnapshot(`
+      {
+        "changed": true,
+        "matches": 1,
+        "output": "target(2);",
+        "path": "input.ts",
+        "source": "target(1);",
+      }
+    `);
   });
 
   it("keeps the legacy path-based fixture compatible", async () => {

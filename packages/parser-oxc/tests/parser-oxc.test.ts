@@ -8,14 +8,24 @@ describe("OXC parser adapter", () => {
     const result = parser.parse({
       path: "config.ts",
       source: "const config: object = { enabled: true };",
-      syntax: "ts"
+      syntax: "ts",
     });
     expect(result.diagnostics).toEqual([]);
-    const kinds = [...walk(result.file.ast, parser.ast)].map((node) =>
-      parser.ast.kind(node),
-    );
-    expect(kinds).toContain("ObjectExpression");
-    expect(kinds).toContain("Identifier");
+    const kinds = [...walk(result.file.ast, parser.ast)].map((node) => parser.ast.kind(node));
+    expect(kinds).toMatchInlineSnapshot(`
+      [
+        "Program",
+        "VariableDeclaration",
+        "VariableDeclarator",
+        "Identifier",
+        "TSTypeAnnotation",
+        "TSObjectKeyword",
+        "ObjectExpression",
+        "Property",
+        "Identifier",
+        "Literal",
+      ]
+    `);
   });
 
   it("returns spans that map correctly after non-ASCII text", () => {
@@ -24,12 +34,10 @@ describe("OXC parser adapter", () => {
     const result = parser.parse({
       path: "unicode.ts",
       source,
-      syntax: "ts"
+      syntax: "ts",
     });
     const target = [...walk(result.file.ast, parser.ast)].find(
-      (node) =>
-        parser.ast.isIdentifier(node) &&
-        parser.ast.identifierName(node) === "target",
+      (node) => parser.ast.isIdentifier(node) && parser.ast.identifierName(node) === "target",
     );
     expect(target).toBeDefined();
     const span = target === undefined ? undefined : parser.ast.span(target);
@@ -42,10 +50,19 @@ describe("OXC parser adapter", () => {
     const result = createOxcParser().parse({
       path: "broken.ts",
       source: "const = ;",
-      syntax: "ts"
+      syntax: "ts",
     });
-    expect(result.diagnostics[0]?.code).toBe("engine.parse-error");
-    expect(result.diagnostics[0]?.severity).toBe("failed");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "engine.parse-error",
+          "confidence": "unsafe",
+          "file": "broken.ts",
+          "message": "Unexpected token",
+          "severity": "failed",
+        },
+      ]
+    `);
   });
 
   it("builds parser-independent parent and child indexes", () => {
@@ -53,7 +70,7 @@ describe("OXC parser adapter", () => {
     const result = parser.parse({
       path: "parents.ts",
       source: "call({ value: 1 });",
-      syntax: "ts"
+      syntax: "ts",
     });
     const nodes = [...walk(result.file.ast, parser.ast)];
     const property = nodes.find((node) => parser.ast.isProperty(node))!;

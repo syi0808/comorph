@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`repro APIs > minimizes a idempotent-failed invariant failure 1`] = `
+{
+  "file": {
+    "output": "target(2);",
+    "path": "input.ts",
+    "source": "target(1);",
+  },
+  "minimized": true,
+  "reason": "idempotent-failed",
+}
+`;
+
+exports[`repro APIs > minimizes a parse-output-failed invariant failure 1`] = `
+{
+  "file": {
+    "output": "target(();",
+    "path": "input.ts",
+    "source": "target(1);",
+  },
+  "minimized": true,
+  "reason": "parse-output-failed",
+}
+`;

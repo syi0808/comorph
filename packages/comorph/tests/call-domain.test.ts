@@ -64,7 +64,21 @@ describe("call args domain", () => {
       files: [{ path: "input.ts", source }],
     });
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("patch.comment-sensitive");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "patch.comment-sensitive",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "The edit touches a comment-sensitive range; no changes were applied.",
+          "range": {
+            "end": 25,
+            "start": 7,
+          },
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it.each([

@@ -53,7 +53,17 @@ describe("function domain", () => {
     });
 
     expect(result.files[0]?.output).toBe(source);
-    expect(result.diagnostics[0]?.code).toBe("node.unsupported-function-body");
+    expect(result.diagnostics).toMatchInlineSnapshot(`
+      [
+        {
+          "code": "node.unsupported-function-body",
+          "confidence": "needs-review",
+          "file": "input.ts",
+          "message": "Only block function bodies support prepend().",
+          "severity": "review",
+        },
+      ]
+    `);
   });
 
   it("reads and removes params and appends to an empty list", async () => {
