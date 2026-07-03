@@ -7,7 +7,7 @@ export default defineConfig({
   },
   test: {
     benchmark: {
-      include: ["bench/**/*.bench.mjs"],
+      include: ["**/*.bench.*"],
     },
   },
 });
