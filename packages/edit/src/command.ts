@@ -3,7 +3,9 @@ import type { PatchRange } from "@comorph/types";
 export type EditCommand =
   | RemoveObjectPropertyCommand
   | SetObjectPropertyCommand
+  | InsertNodeCommand
   | RemoveNodeCommand
+  | ReplaceSourceCommand
   | ReplaceNodeCommand;
 
 export interface RemoveObjectPropertyCommand {
@@ -29,11 +31,24 @@ export interface RemoveNodeCommand {
   range?: PatchRange;
 }
 
+export interface InsertNodeCommand {
+  kind: "node.insert-before" | "node.insert-after";
+  target: unknown;
+  value: unknown;
+  range?: PatchRange;
+}
+
 export interface ReplaceNodeCommand {
   kind: "node.replace";
   target: unknown;
   value: unknown;
   range?: PatchRange;
+}
+
+export interface ReplaceSourceCommand {
+  kind: "source.replace";
+  range: PatchRange;
+  replacement: string;
 }
 
 export interface ObjectPathTrace {

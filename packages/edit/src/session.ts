@@ -24,6 +24,8 @@ export class EditSession {
   readonly commands: EditCommand[] = [];
   readonly diagnostics: Diagnostic[] = [];
 
+  constructor(readonly context?: unknown) {}
+
   addCommand(command: EditCommand): void {
     this.commands.push(command);
   }

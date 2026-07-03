@@ -6,4 +6,14 @@ export {
   type RunTransformOptions,
   type RunTransformResult,
 } from "./runner.js";
-export type { ModuleInfo, ParseInput, ParserAdapter, ParseResult } from "./runtime-context.js";
+export type {
+  BuilderAdapter,
+  LanguageAdapter,
+  MatcherAdapter,
+  ModuleInfo,
+  ParseInput,
+  ParserAdapter,
+  ParseResult,
+  PatchAdapter,
+  ScopeAdapter,
+} from "./runtime-context.js";

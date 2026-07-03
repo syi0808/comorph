@@ -59,6 +59,33 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
     for (const key of SHALLOW_SCALAR_KEYS) {
       if (left[key] !== right[key]) return false;
     }
+    if (
+      (left.type === "JSXIdentifier" || left.type === "PrivateIdentifier") &&
+      left.name !== right.name
+    ) {
+      return false;
+    }
+    if (left.type === "JSXText" && left.value !== right.value) {
+      return false;
+    }
+    if (
+      left.type === "TemplateElement" &&
+      !equalTemplateValue(
+        left.value as { raw?: unknown; cooked?: unknown } | undefined,
+        right.value as { raw?: unknown; cooked?: unknown } | undefined,
+      )
+    ) {
+      return false;
+    }
+    if (left.bigint !== right.bigint) return false;
+    if (
+      !equalRegExpDescriptor(
+        left.regex as { pattern?: unknown; flags?: unknown } | undefined,
+        right.regex as { pattern?: unknown; flags?: unknown } | undefined,
+      )
+    ) {
+      return false;
+    }
     return true;
   },
 
@@ -71,7 +98,10 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   },
 
   identifierName(node) {
-    return node.type === "Identifier" && typeof node.name === "string" ? node.name : undefined;
+    return (node.type === "Identifier" || node.type === "JSXIdentifier") &&
+      typeof node.name === "string"
+      ? node.name
+      : undefined;
   },
 
   isLiteral(node) {
@@ -158,6 +188,16 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
     return node.type === "SpreadElement" && isNode(node.argument) ? node.argument : undefined;
   },
 
+  isArrayExpression(node) {
+    return node.type === "ArrayExpression";
+  },
+
+  arrayElements(node) {
+    return node.type === "ArrayExpression" && Array.isArray(node.elements)
+      ? node.elements.filter(isNode)
+      : [];
+  },
+
   isCallExpression(node) {
     return node.type === "CallExpression";
   },
@@ -169,6 +209,59 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   callArguments(node) {
     return node.type === "CallExpression" && Array.isArray(node.arguments)
       ? node.arguments.filter(isNode)
+      : [];
+  },
+
+  isFunction(node) {
+    return FUNCTION_TYPES.has(node.type);
+  },
+
+  functionId(node) {
+    return FUNCTION_TYPES.has(node.type) && isNode(node.id) ? node.id : undefined;
+  },
+
+  functionParams(node) {
+    return FUNCTION_TYPES.has(node.type) && Array.isArray(node.params)
+      ? node.params.filter(isNode)
+      : [];
+  },
+
+  functionBody(node) {
+    return FUNCTION_TYPES.has(node.type) && isNode(node.body) ? node.body : undefined;
+  },
+
+  functionAsync(node) {
+    return FUNCTION_TYPES.has(node.type) && node.async === true;
+  },
+
+  functionGenerator(node) {
+    return FUNCTION_TYPES.has(node.type) && node.generator === true;
+  },
+
+  isVariableDeclarator(node) {
+    return node.type === "VariableDeclarator";
+  },
+
+  variableDeclaratorId(node) {
+    return node.type === "VariableDeclarator" && isNode(node.id) ? node.id : undefined;
+  },
+
+  variableDeclaratorInit(node) {
+    return node.type === "VariableDeclarator" && isNode(node.init) ? node.init : undefined;
+  },
+
+  isVariableDeclaration(node) {
+    return node.type === "VariableDeclaration";
+  },
+
+  variableDeclarationKind(node) {
+    if (node.type !== "VariableDeclaration") return undefined;
+    return node.kind === "let" || node.kind === "var" ? node.kind : "const";
+  },
+
+  variableDeclarators(node) {
+    return node.type === "VariableDeclaration" && Array.isArray(node.declarations)
+      ? node.declarations.filter(isNode)
       : [];
   },
 
@@ -188,6 +281,58 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
     return node.type === "MemberExpression" && node.computed === true;
   },
 
+  isJsxOpeningElement(node) {
+    return node.type === "JSXOpeningElement";
+  },
+
+  jsxAttributes(node) {
+    return node.type === "JSXOpeningElement" && Array.isArray(node.attributes)
+      ? node.attributes.filter(isNode)
+      : [];
+  },
+
+  isJsxSpreadAttribute(node) {
+    return node.type === "JSXSpreadAttribute";
+  },
+
+  jsxAttributeName(node) {
+    if (node.type !== "JSXAttribute" || !isNode(node.name)) return undefined;
+    return node.name.type === "JSXIdentifier" && typeof node.name.name === "string"
+      ? node.name.name
+      : undefined;
+  },
+
+  jsxAttributeValue(node) {
+    return node.type === "JSXAttribute" && isNode(node.value) ? node.value : undefined;
+  },
+
+  jsxAttributeExpression(node) {
+    if (
+      node.type !== "JSXExpressionContainer" ||
+      !isNode(node.expression) ||
+      node.expression.type === "JSXEmptyExpression"
+    ) {
+      return undefined;
+    }
+    return node.expression;
+  },
+
+  isJsxElement(node) {
+    return node.type === "JSXElement";
+  },
+
+  jsxChildren(node) {
+    return node.type === "JSXElement" && Array.isArray(node.children)
+      ? node.children.filter(isNode)
+      : [];
+  },
+
+  jsxClosingElement(node) {
+    return node.type === "JSXElement" && isNode(node.closingElement)
+      ? node.closingElement
+      : undefined;
+  },
+
   isImportDeclaration(node) {
     return node.type === "ImportDeclaration";
   },
@@ -203,6 +348,15 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
     return node.type === "ImportDeclaration" && Array.isArray(node.specifiers)
       ? node.specifiers.filter(isNode)
       : [];
+  },
+
+  importDeclarationKind(node) {
+    if (node.type !== "ImportDeclaration") return undefined;
+    return node.importKind === "type" ? "type" : "value";
+  },
+
+  importSpecifierIsTypeOnly(node) {
+    return node.type === "ImportSpecifier" && node.importKind === "type";
   },
 
   importSpecifierKind(node) {
@@ -224,6 +378,24 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
       return undefined;
     }
     return typeof node.local.name === "string" ? node.local.name : undefined;
+  },
+
+  isExportDeclaration(node) {
+    return node.type.startsWith("Export");
+  },
+
+  exportSource(node) {
+    return node.type.startsWith("Export") &&
+      isNode(node.source) &&
+      typeof node.source.value === "string"
+      ? node.source.value
+      : undefined;
+  },
+
+  exportSpecifiers(node) {
+    return node.type.startsWith("Export") && Array.isArray(node.specifiers)
+      ? node.specifiers.filter(isNode)
+      : [];
   },
 
   scopeBindings(node) {
@@ -311,7 +483,6 @@ const NON_CHILD_KEYS = new Set([
   "range",
   "loc",
   "raw",
-  "name",
   "comments",
   "tokens",
 ]);
@@ -325,6 +496,15 @@ const SHALLOW_SCALAR_KEYS = [
   "method",
   "generator",
   "async",
+  "accessibility",
+  "readonly",
+  "declare",
+  "abstract",
+  "static",
+  "definite",
+  "importKind",
+  "exportKind",
+  "selfClosing",
 ] as const;
 
 const LITERAL_TYPES = new Set([
@@ -355,6 +535,22 @@ function isNode(value: unknown): value is OxcNode {
     value !== null &&
     typeof (value as { type?: unknown }).type === "string"
   );
+}
+
+function equalRegExpDescriptor(
+  left: { pattern?: unknown; flags?: unknown } | undefined,
+  right: { pattern?: unknown; flags?: unknown } | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return left.pattern === right.pattern && left.flags === right.flags;
+}
+
+function equalTemplateValue(
+  left: { raw?: unknown; cooked?: unknown } | undefined,
+  right: { raw?: unknown; cooked?: unknown } | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return left.raw === right.raw && left.cooked === right.cooked;
 }
 
 function identifierOrLiteralName(node: OxcNode): string | undefined {

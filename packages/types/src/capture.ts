@@ -37,6 +37,20 @@ export type BindingKind =
   | "unknown";
 
 export type ImportBindingKind = "default" | "named" | "namespace";
+export type LanguageId = string;
+export type NodeKind = string;
+export type LiteralValue = string | number | boolean | null;
+
+export interface TemplateNode {
+  readonly source: string;
+  readonly nodeInputBrand: "template";
+}
+
+export interface DomainValue {
+  valueForAssignment(): unknown;
+}
+
+export type NodeInput = NodeCapture | TemplateNode | DomainValue | LiteralValue;
 
 export interface ImportBinding {
   source: string;
@@ -48,9 +62,21 @@ export interface ImportBinding {
 export interface NodeCapture<RawNode = unknown> {
   readonly node: RawNode;
   readonly file: SourceFile<RawNode>;
+  kind(): string;
+  language(): LanguageId;
   raw(): RawNode;
   span(): Span | undefined;
-  replaceWith(value: unknown): void;
+  text(): string;
+  parent(): NodeCapture<RawNode> | undefined;
+  ancestors(): NodeCapture<RawNode>[];
+  children(): NodeCapture<RawNode>[];
+  is(kind: NodeKind): boolean;
+  as<T extends NodeCapture<RawNode>>(kind: NodeKind): T | undefined;
+  replaceWith(value: NodeInput): void;
+  remove(): void;
+  before(value: NodeInput): void;
+  after(value: NodeInput): void;
+  structurallyEquals(other: NodeCapture<RawNode>): boolean;
 }
 
 export interface ExpressionCapture<RawNode = unknown> extends NodeCapture<RawNode> {
@@ -61,6 +87,39 @@ export interface ExpressionCapture<RawNode = unknown> extends NodeCapture<RawNod
 export interface ObjectLikeCapture<RawNode = unknown> extends ExpressionCapture<RawNode> {
   readonly objectLikeBrand: true;
 }
+
+export interface StatementCapture<RawNode = unknown> extends NodeCapture<RawNode> {
+  readonly statementBrand: true;
+}
+
+export interface DeclarationCapture<RawNode = unknown> extends StatementCapture<RawNode> {
+  readonly declarationBrand: true;
+}
+
+export interface IdentifierCapture<RawNode = unknown> extends ExpressionCapture<RawNode> {
+  readonly identifierBrand: true;
+  name(): string;
+  rename(name: string): void;
+  binding(): BindingReference<RawNode> | undefined;
+}
+
+export interface LiteralCapture<RawNode = unknown> extends ExpressionCapture<RawNode> {
+  readonly literalBrand: true;
+  value(): string | number | boolean | null;
+}
+
+export interface NodeListCapture<Item extends NodeCapture<any> = NodeCapture> {
+  readonly listBrand: true;
+  readonly items: readonly Item[];
+  at(index: number): Item | undefined;
+}
+
+export interface ParamListCapture extends NodeListCapture {}
+export interface ArgumentListCapture extends NodeListCapture<ExpressionCapture> {}
+export interface BodyCapture extends NodeListCapture<StatementCapture> {}
+export interface JsxPropsCapture extends NodeListCapture {}
+export interface ImportSpecifiersCapture extends NodeListCapture {}
+export interface ExportSpecifiersCapture extends NodeListCapture {}
 
 export interface BindingReference<RawNode = unknown> {
   name(): string;
@@ -75,6 +134,7 @@ export interface BindingReference<RawNode = unknown> {
 export interface ReferenceCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly referenceBrand: true;
   name(): string;
+  rename(name: string): void;
   binding(): BindingReference<RawNode> | undefined;
   importedFrom(source: string, imported?: string): boolean;
   importedAsDefaultFrom(source: string): boolean;

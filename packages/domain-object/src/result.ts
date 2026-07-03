@@ -1,30 +1,18 @@
-import {
-  FailEditSignal,
-  ReviewEditSignal,
-  SkipEditSignal
-} from "@comorph/edit";
-import type {
-  Diagnostic,
-  DiagnosticCode,
-  ExpressionCapture
-} from "@comorph/types";
+import { FailEditSignal, ReviewEditSignal, SkipEditSignal } from "@comorph/edit";
+import type { Diagnostic, DiagnosticCode, ExpressionCapture } from "@comorph/types";
 
-export interface ValueResult<T> {
-  readonly kind: string;
+export interface ValueResult<T, Kind extends string> {
+  readonly kind: Kind;
   valueOrSkip(message?: string): T;
   valueOrReview(message?: string): T;
   valueOrFail(message?: string): T;
 }
 
 export interface PathOrigin {
-  kind:
-    | "direct-property"
-    | "shorthand-property"
-    | "static-computed-property"
-    | "const-object";
+  kind: "direct-property" | "shorthand-property" | "static-computed-property" | "const-object";
 }
 
-export interface TakenValue extends ValueResult<TakenValue> {
+export interface TakenValue extends ValueResult<TakenValue, "value"> {
   readonly kind: "value";
   value(): ExpressionCapture;
   valueForAssignment(): ExpressionCapture;
@@ -40,7 +28,7 @@ export type PathFailureKind =
   | "multiple-consumers"
   | "unsupported";
 
-export interface PathFailure extends ValueResult<never> {
+export interface PathFailure extends ValueResult<never, PathFailureKind> {
   readonly kind: PathFailureKind;
   readonly path: string;
   skip(message?: string): never;
@@ -67,27 +55,16 @@ export function createTakenValue(input: {
     },
     valueOrFail() {
       return this;
-    }
+    },
   };
 }
 
-export function createPathFailure(
-  kind: PathFailureKind,
-  path: string,
-): PathFailure {
-  const createDiagnostic = (
-    severity: Diagnostic["severity"],
-    message?: string,
-  ): Diagnostic => ({
+export function createPathFailure(kind: PathFailureKind, path: string): PathFailure {
+  const createDiagnostic = (severity: Diagnostic["severity"], message?: string): Diagnostic => ({
     code: codeForFailure(kind),
     severity,
     message: message ?? defaultMessage(kind, path),
-    confidence:
-      severity === "failed"
-        ? "unsafe"
-        : severity === "review"
-          ? "needs-review"
-          : "safe"
+    confidence: severity === "failed" ? "unsafe" : severity === "review" ? "needs-review" : "safe",
   });
 
   return {
@@ -110,7 +87,7 @@ export function createPathFailure(
     },
     valueOrFail(message) {
       return this.fail(message);
-    }
+    },
   };
 }
 
@@ -122,7 +99,7 @@ function codeForFailure(kind: PathFailureKind): DiagnosticCode {
     dynamic: "path.dynamic",
     ambiguous: "path.ambiguous",
     "multiple-consumers": "object.multiple-consumers",
-    unsupported: "path.unsupported"
+    unsupported: "path.unsupported",
   };
   return codes[kind];
 }
@@ -131,12 +108,11 @@ function defaultMessage(kind: PathFailureKind, path: string): string {
   const messages: Record<PathFailureKind, string> = {
     missing: `Object path "${path}" does not exist.`,
     "from-spread": `Object path "${path}" may come from a spread.`,
-    "overridden-by-spread":
-      `Object path "${path}" may be overridden by a later spread.`,
+    "overridden-by-spread": `Object path "${path}" may be overridden by a later spread.`,
     dynamic: `Object path "${path}" depends on a dynamic property key.`,
     ambiguous: `Object path "${path}" resolves to multiple properties.`,
     "multiple-consumers": `Object path "${path}" has multiple consumers.`,
-    unsupported: `Object path "${path}" cannot be edited safely.`
+    unsupported: `Object path "${path}" cannot be edited safely.`,
   };
   return messages[kind];
 }

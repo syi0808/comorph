@@ -1,0 +1,140 @@
+import { codemod, createOxcParser, imports, runTransform } from "comorph";
+import { describe, expect, it } from "vitest";
+
+describe("import domain", () => {
+  it("adds default/named imports and removes named imports with aliases", async () => {
+    const transform = codemod("imports", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const manager = imports();
+          manager.removeNamed("Button", "@mui/material");
+          manager.addDefault("Button", "@mui/material/Button");
+          manager.addNamed("useState", "react");
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import { Button, type Props, keep as alias } from "@mui/material";\n' +
+            "const value: Props = alias;\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe(
+      'import Button from "@mui/material/Button";\n' +
+        'import { useState } from "react";\n' +
+        'import { type Props, keep as alias } from "@mui/material";\n' +
+        "const value: Props = alias;\n",
+    );
+  });
+
+  it("removes an empty named import declaration", async () => {
+    const transform = codemod("remove-import", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => imports().removeNamed("unused", "pkg"));
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source: 'import { unused } from "pkg";\nconst value = 1;\n',
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe("\nconst value = 1;\n");
+  });
+
+  it("rolls back comment-sensitive import edits for review", async () => {
+    const source = 'import { value /* keep */ } from "pkg";\nvalue();\n';
+    const transform = codemod("comment-import", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          imports().removeNamed("value", "pkg");
+          imports().addNamed("other", "other-pkg");
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source }],
+    });
+
+    expect(result.files[0]?.output).toBe(source);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "patch.comment-sensitive",
+        severity: "review",
+      }),
+    );
+  });
+
+  it("merges default, namespace, side-effect, and type-only import shapes", async () => {
+    const transform = codemod("import-shapes", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const manager = imports();
+          expect(imports()).toBe(manager);
+          manager.addDefault("current", "pkg");
+          manager.addNamed("added", "pkg");
+          manager.addDefault("fallback", "space");
+          manager.addNamed("sideValue", "side");
+          manager.addNamed("RuntimeType", "types");
+          manager.removeNamed("missing", "pkg");
+        });
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import current from "pkg";\n' +
+            'import * as ns from "space";\n' +
+            'import "side";\n' +
+            'import type { RuntimeType } from "types";\n',
+        },
+      ],
+    });
+    expect(result.files[0]?.output).toContain('import current, { added } from "pkg";');
+    expect(result.files[0]?.output).toContain('import fallback, * as ns from "space";');
+    expect(result.files[0]?.output).toContain('import { sideValue } from "side";');
+    expect(result.files[0]?.output).toContain('import { RuntimeType } from "types";');
+  });
+
+  it("reviews conflicting default imports", async () => {
+    const source = 'import current from "pkg";\n';
+    const transform = codemod("import-conflict", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => imports().addDefault("other", "pkg"));
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source }],
+    });
+    expect(result.files[0]?.output).toBe(source);
+    expect(result.diagnostics[0]?.code).toBe("import.target-exists");
+  });
+});

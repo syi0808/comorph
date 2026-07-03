@@ -1,11 +1,21 @@
 import type { PatchRange } from "./span.js";
 
 export type DiagnosticSeverity = "changed" | "skipped" | "review" | "failed";
-export type DiagnosticConfidence =
-  | "safe"
-  | "likely-safe"
-  | "needs-review"
-  | "unsafe";
+export type DiagnosticConfidence = "safe" | "likely-safe" | "needs-review" | "unsafe";
+
+export type DiagnosticNamespace =
+  | "capture"
+  | "match"
+  | "where"
+  | "reference"
+  | "edit"
+  | "node"
+  | "object"
+  | "path"
+  | "import"
+  | "jsx"
+  | "patch"
+  | "engine";
 
 export type DiagnosticCode =
   | "capture.duplicate-name"
@@ -24,7 +34,8 @@ export type DiagnosticCode =
   | "patch.missing-span"
   | "patch.comment-sensitive"
   | "engine.parse-error"
-  | "engine.internal-error";
+  | "engine.internal-error"
+  | `${DiagnosticNamespace}.${string}`;
 
 export interface RelatedLocation {
   file: string;

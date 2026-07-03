@@ -9,9 +9,9 @@ import {
   SkipEditSignal,
   withEditSession,
 } from "@comorph/edit";
-import { applyPatches, planPatches, type SourcePatch } from "@comorph/patch";
+import { applyPatches, planPatches, validatePatches, type SourcePatch } from "@comorph/patch";
 import type { CaptureMap, Diagnostic, DiagnosticInput } from "@comorph/types";
-import { findMatches } from "./matcher.js";
+import { findMatches, findNodeMatches } from "./matcher.js";
 import type { ParserAdapter } from "./runtime-context.js";
 
 export interface RunTransformOptions<RawNode = unknown> {
@@ -65,7 +65,12 @@ export async function runTransform<RawNode>(
 
     for (const registered of registry.transforms) {
       if (!registered.acceptsPath(input.path)) continue;
-      const matches = findMatches(parsed.file, options.parser, registered.pattern);
+      const matches =
+        registered.pattern !== undefined
+          ? findMatches(parsed.file, options.parser, registered.pattern)
+          : registered.selector !== undefined
+            ? findNodeMatches(parsed.file, options.parser, registered.selector)
+            : [];
 
       for (const match of matches) {
         const whereContext = {
@@ -74,7 +79,34 @@ export async function runTransform<RawNode>(
         };
         let passes = false;
         try {
-          passes = registered.predicates.every((predicate) => predicate(whereContext));
+          passes = true;
+          for (const predicate of registered.predicates) {
+            const result = predicate(whereContext);
+            if (typeof result === "boolean") {
+              if (!result) {
+                passes = false;
+                break;
+              }
+              continue;
+            }
+            if (result.kind === "pass") continue;
+            passes = false;
+            if (result.reason !== undefined) {
+              diagnostics.push(
+                withFile(
+                  {
+                    ...result.reason,
+                    severity: result.kind === "review" ? "review" : "skipped",
+                    confidence:
+                      result.reason.confidence ??
+                      (result.kind === "review" ? "needs-review" : "safe"),
+                  },
+                  input.path,
+                ),
+              );
+            }
+            break;
+          }
         } catch (error) {
           diagnostics.push(internalError(error, input.path));
           continue;
@@ -83,7 +115,11 @@ export async function runTransform<RawNode>(
           continue;
         }
 
-        const session = new EditSession();
+        const session = new EditSession({
+          file: parsed.file,
+          adapter: options.parser.ast,
+          sourceIndex,
+        });
         try {
           withEditSession(session, () => {
             registered.transform(createEditContext(match.captures, registry, input.path));
@@ -118,10 +154,14 @@ export async function runTransform<RawNode>(
     }
 
     let output = input.source;
-    try {
-      output = applyPatches(input.source, patches);
-    } catch (error) {
-      diagnostics.push(internalError(error, input.path));
+    const validation = validatePatches(input.path, input.source.length, patches);
+    diagnostics.push(...validation.diagnostics);
+    if (validation.ok) {
+      try {
+        output = applyPatches(input.source, patches);
+      } catch (error) {
+        diagnostics.push(internalError(error, input.path));
+      }
     }
 
     fileResults.push({
@@ -173,9 +213,9 @@ function toDiagnostic(severity: Diagnostic["severity"], reason: unknown, file: s
   if (isDiagnosticInput(reason)) {
     return withFile(
       {
+        ...reason,
         severity,
         confidence: reason.confidence ?? (severity === "failed" ? "unsafe" : "needs-review"),
-        ...reason,
       },
       file,
     );

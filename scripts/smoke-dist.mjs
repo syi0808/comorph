@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import {
+  arrayElements,
+  arrayValue,
   call,
+  callArgs,
   capture,
   codemod,
   createOxcParser,
+  func,
+  imports,
+  jsxProps,
   object,
   runTransform,
 } from "../packages/comorph/dist/index.mjs";
+
+for (const exported of [arrayElements, arrayValue, callArgs, func, imports, jsxProps]) {
+  assert.equal(typeof exported, "function");
+}
 
 const transform = codemod("distribution-smoke-test", ({ files }) => {
   files

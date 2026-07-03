@@ -1,5 +1,33 @@
-import { call, capture, expr, objectExpr } from "@comorph/pattern";
-import type { ObjectLikeCapture, PatternCaptures, ReferenceCapture } from "@comorph/types";
+import {
+  arrayExpr,
+  arrayValue,
+  call,
+  callValue,
+  capture,
+  decl,
+  exportDecl,
+  expr,
+  importDecl,
+  identifier,
+  jsx,
+  literal,
+  objectValue,
+  objectExpr,
+} from "@comorph/pattern";
+import type {
+  ArgumentListCapture,
+  BodyCapture,
+  DeclarationCapture,
+  IdentifierCapture,
+  ImportSpecifiersCapture,
+  JsxPropsCapture,
+  LiteralCapture,
+  ObjectLikeCapture,
+  ParamListCapture,
+  PatternCaptures,
+  ReferenceCapture,
+  StatementCapture,
+} from "@comorph/types";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 describe("pattern capture validation", () => {
@@ -57,5 +85,69 @@ describe("pattern capture validation", () => {
     expect(() => call`${capture.reference("value")}(${capture.objectLike("value")})`).toThrow(
       /Duplicate capture name/,
     );
+  });
+
+  it("creates every v0 pattern tag", () => {
+    expect(decl`function value() {}`.patternKind).toBe("decl");
+    expect(arrayExpr`[1, 2]`.patternKind).toBe("arrayExpr");
+    expect(jsx`<Button />`.patternKind).toBe("jsx");
+    expect(importDecl`import value from "pkg"`.patternKind).toBe("importDecl");
+    expect(exportDecl`export { value }`.patternKind).toBe("exportDecl");
+  });
+
+  it("creates typed scalar and list captures", () => {
+    const descriptors = {
+      statement: capture.statement("statement"),
+      declaration: capture.declaration("declaration"),
+      identifier: capture.identifier("identifier"),
+      literal: capture.literal("literal"),
+      params: capture.params("params"),
+      args: capture.args("args"),
+      elements: capture.elements("elements"),
+      body: capture.body("body"),
+      props: capture.props("props"),
+      imports: capture.imports("imports"),
+    };
+
+    expectTypeOf(descriptors.statement.valueType).toEqualTypeOf<StatementCapture | undefined>();
+    expectTypeOf(descriptors.declaration.valueType).toEqualTypeOf<DeclarationCapture | undefined>();
+    expectTypeOf(descriptors.identifier.valueType).toEqualTypeOf<IdentifierCapture | undefined>();
+    expectTypeOf(descriptors.literal.valueType).toEqualTypeOf<LiteralCapture | undefined>();
+    expectTypeOf(descriptors.params.valueType).toEqualTypeOf<ParamListCapture | undefined>();
+    expectTypeOf(descriptors.args.valueType).toEqualTypeOf<ArgumentListCapture | undefined>();
+    expectTypeOf(descriptors.body.valueType).toEqualTypeOf<BodyCapture | undefined>();
+    expectTypeOf(descriptors.props.valueType).toEqualTypeOf<JsxPropsCapture | undefined>();
+    expectTypeOf(descriptors.imports.valueType).toEqualTypeOf<
+      ImportSpecifiersCapture | undefined
+    >();
+    expect(Object.values(descriptors).map((item) => item.captureType)).toEqual([
+      "statement",
+      "declaration",
+      "identifier",
+      "literal",
+      "params",
+      "args",
+      "many",
+      "body",
+      "props",
+      "imports",
+    ]);
+  });
+
+  it("builds composable node inputs and escapes literal values", () => {
+    const value = objectValue({
+      enabled: true,
+      "not-an-identifier": literal("text"),
+      items: arrayValue([1, identifier("existing")]),
+    });
+
+    expect(value.source).toBe(
+      '{ enabled: true, "not-an-identifier": "text", items: [1, existing] }',
+    );
+    expect(callValue("configure", [value]).source).toBe(
+      'configure({ enabled: true, "not-an-identifier": "text", items: [1, existing] })',
+    );
+    expect(() => identifier("not-valid!")).toThrow(/Invalid JavaScript identifier/);
+    expect(() => literal(Number.NaN)).toThrow(/must be finite/);
   });
 });

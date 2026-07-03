@@ -5,12 +5,15 @@ export {
   type CodemodModule,
   type ReportApi,
 } from "./codemod.js";
-export { createFileSelector, type FileSelector } from "./files.js";
+export { createFileSelector, type FileSelector, type GlobInput, type LanguageId } from "./files.js";
 export {
   createSourceQueryRoot,
   type EditContext,
   type EditControlContext,
+  type GuardResult,
   type MatchedQuery,
+  type NodeCollection,
+  type NodeSelector,
   type SourceQueryRoot,
   type WhereContext,
 } from "./query.js";

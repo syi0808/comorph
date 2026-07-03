@@ -1,24 +1,42 @@
 export type {
   BindingKind,
   BindingReference,
+  BodyCapture,
   CaptureMap,
+  DeclarationCapture,
   ExpressionCapture,
+  ExportSpecifiersCapture,
+  IdentifierCapture,
   ImportBinding,
   ImportBindingKind,
+  ImportSpecifiersCapture,
+  JsxPropsCapture,
+  LiteralCapture,
+  LiteralValue,
+  LanguageId,
   NodeCapture,
+  NodeInput,
+  NodeKind,
+  NodeListCapture,
   ObjectLikeCapture,
   OptionalCapture,
+  ParamListCapture,
+  ArgumentListCapture,
   ReferenceCapture,
   ReferenceCaptureOptions,
   ReferenceKind,
   ReferencePositionHint,
+  StatementCapture,
   SymbolContext,
+  TemplateNode,
+  DomainValue,
 } from "./capture.js";
 export type {
   Diagnostic,
   DiagnosticCode,
   DiagnosticConfidence,
   DiagnosticInput,
+  DiagnosticNamespace,
   DiagnosticSeverity,
   RelatedLocation,
 } from "./diagnostic.js";
@@ -32,3 +50,15 @@ export type {
 } from "./pattern.js";
 export type { SourceFile } from "./source.js";
 export type { OffsetUnit, PatchRange, Span } from "./span.js";
+export type {
+  AstNode,
+  CallNode,
+  ExportDeclarationNode,
+  ExpressionNode,
+  FunctionNode,
+  IdentifierNode,
+  ImportDeclarationNode,
+  LiteralNode,
+  MemberNode,
+  VariableDeclarationNode,
+} from "./node.js";

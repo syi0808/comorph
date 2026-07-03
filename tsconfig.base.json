@@ -20,6 +20,7 @@
       "comorph": ["./packages/comorph/src/index.ts"],
       "@comorph/ast": ["./packages/ast/src/index.ts"],
       "@comorph/core": ["./packages/core/src/index.ts"],
+      "@comorph/domain-js": ["./packages/domain-js/src/index.ts"],
       "@comorph/domain-object": ["./packages/domain-object/src/index.ts"],
       "@comorph/edit": ["./packages/edit/src/index.ts"],
       "@comorph/engine": ["./packages/engine/src/index.ts"],

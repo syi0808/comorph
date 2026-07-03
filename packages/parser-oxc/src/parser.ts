@@ -1,14 +1,11 @@
-import type {
-  ParseInput,
-  ParserAdapter,
-  ParseResult
-} from "@comorph/engine";
+import type { ParseInput, LanguageAdapter, ParseResult } from "@comorph/engine";
 import type { Diagnostic } from "@comorph/types";
 import { parseSync } from "oxc-parser";
 import { oxcAstAdapter, type OxcNode } from "./adapter.js";
 
-export function createOxcParser(): ParserAdapter<OxcNode> {
+export function createOxcParser(): LanguageAdapter<OxcNode> {
   return {
+    id: "javascript",
     name: "oxc",
     ast: oxcAstAdapter,
 
@@ -16,19 +13,17 @@ export function createOxcParser(): ParserAdapter<OxcNode> {
       const result = parseSync(input.path, input.source, {
         lang: input.syntax,
         range: true,
-        preserveParens: false
+        preserveParens: false,
       });
       return {
         file: {
           path: input.path,
           source: input.source,
-          ast: result.program as unknown as OxcNode
+          ast: result.program as unknown as OxcNode,
         },
-        diagnostics: result.errors.map((error) =>
-          parserDiagnostic(input.path, error),
-        )
+        diagnostics: result.errors.map((error) => parserDiagnostic(input.path, error)),
       };
-    }
+    },
   };
 }
 
@@ -38,20 +33,15 @@ function parserDiagnostic(file: string, error: unknown): Diagnostic {
     start?: unknown;
     end?: unknown;
   };
-  const hasRange =
-    typeof value.start === "number" && typeof value.end === "number";
+  const hasRange = typeof value.start === "number" && typeof value.end === "number";
 
   return {
     code: "engine.parse-error",
     severity: "failed",
     file,
-    ...(hasRange
-      ? { range: { start: value.start as number, end: value.end as number } }
-      : {}),
+    ...(hasRange ? { range: { start: value.start as number, end: value.end as number } } : {}),
     message:
-      typeof value.message === "string"
-        ? value.message
-        : "OXC could not parse the source file.",
-    confidence: "unsafe"
+      typeof value.message === "string" ? value.message : "OXC could not parse the source file.",
+    confidence: "unsafe",
   };
 }

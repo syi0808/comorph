@@ -19,7 +19,13 @@ import type {
   SourceFile,
   SymbolContext,
 } from "@comorph/types";
-import { RuntimeExpressionCapture, RuntimeReferenceCapture } from "./capture.js";
+import {
+  RuntimeExpressionCapture,
+  RuntimeNodeCapture,
+  RuntimeNodeListCapture,
+  RuntimeOptionalCapture,
+  RuntimeReferenceCapture,
+} from "./capture.js";
 import type { ParserAdapter } from "./runtime-context.js";
 
 export interface MatchResult {
@@ -81,6 +87,29 @@ export function findMatches<RawNode>(
   return results;
 }
 
+export function findNodeMatches<RawNode>(
+  file: SourceFile<RawNode>,
+  parser: ParserAdapter<RawNode>,
+  selector: { kind: string },
+): MatchResult[] {
+  const sourceIndex = createSourceIndex(file.source);
+  const parentMap = createParentMap(file.ast, parser.ast);
+  const runtime = { adapter: parser.ast, sourceIndex, parentMap };
+  const symbols = createSymbolContext(new Map());
+  const results: MatchResult[] = [];
+
+  for (const node of walk(file.ast, parser.ast)) {
+    if (parser.ast.kind(node) !== selector.kind) continue;
+    results.push({
+      captures: {
+        node: new RuntimeNodeCapture(node, file, runtime),
+      },
+      symbols,
+    });
+  }
+  return results;
+}
+
 interface MatchContext<RawNode> {
   target: RawNode;
   patternNode: RawNode;
@@ -109,19 +138,48 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
     symbolReferences,
     positionHint,
   } = context;
+  const wrappedCapture = wrappedScalarCapture(context, patternNode);
+  if (wrappedCapture !== undefined) {
+    if (
+      wrappedCapture.captureType === "statement" &&
+      !(adapter.kind(target).endsWith("Statement") || adapter.kind(target).endsWith("Declaration"))
+    ) {
+      return false;
+    }
+    if (
+      wrappedCapture.captureType === "declaration" &&
+      !adapter.kind(target).endsWith("Declaration")
+    ) {
+      return false;
+    }
+    captures[wrappedCapture.name] = new RuntimeExpressionCapture(target, file, {
+      adapter,
+      sourceIndex,
+      parentMap: context.parentMap,
+    });
+    return true;
+  }
   const marker = captureMarker(adapter, patternNode);
 
   if (marker !== undefined) {
     const part = pattern.compiled.parts[marker];
     if (part?.kind !== "capture") return false;
     const capturePart = part as Capture<string, unknown, CaptureMap>;
-    if (capturePart.captureType === "object-like" && !adapter.isObjectExpression(target)) {
+    if (!matchesCaptureType(target, capturePart.captureType, adapter)) {
       return false;
+    }
+    if (capturePart.captureType === "identifier") {
+      const name = adapter.identifierName(target);
+      if (name === undefined) return false;
+      const reference = semanticModel.reference(target, name);
+      captures[capturePart.name] = reference;
+      addSymbolReference(symbolReferences, reference);
+      return true;
     }
     if (capturePart.captureType === "reference") {
       const options = capturePart.referenceOptions;
       const expectedName = options === undefined ? capturePart.name : options.expectedName;
-      const name = referenceName(target, adapter);
+      const name = referenceName(target, adapter) ?? sourceText(target, sourceIndex, adapter);
       if (
         !isReferenceLike(target, adapter, context.parentMap) ||
         (expectedName !== undefined && name !== expectedName) ||
@@ -129,10 +187,7 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
       ) {
         return false;
       }
-      const reference = semanticModel.reference(
-        target,
-        name ?? sourceText(target, sourceIndex, adapter),
-      );
+      const reference = semanticModel.reference(target, name);
       captures[capturePart.name] = reference;
       addSymbolReference(symbolReferences, reference);
       return true;
@@ -156,6 +211,7 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
     captures[capturePart.name] = new RuntimeExpressionCapture(target, file, {
       adapter,
       sourceIndex,
+      parentMap: context.parentMap,
     });
     return true;
   }
@@ -171,29 +227,222 @@ function matchNode<RawNode>(context: MatchContext<RawNode>): boolean {
   }
 
   if (adapter.isLiteral(patternNode)) {
-    return Object.is(adapter.literalValue(target), adapter.literalValue(patternNode));
+    const actual = adapter.literalValue(target);
+    const expected = adapter.literalValue(patternNode);
+    return actual === undefined && expected === undefined
+      ? adapter.shallowEqual?.(target, patternNode) !== false
+      : Object.is(actual, expected);
   }
 
   if (adapter.shallowEqual?.(target, patternNode) === false) return false;
 
   const targetChildren = [...adapter.children(target)];
   const patternChildren = [...adapter.children(patternNode)];
-  if (targetChildren.length !== patternChildren.length) return false;
+  return matchChildSequence(context, target, targetChildren, patternChildren, 0, 0);
+}
 
-  for (let index = 0; index < targetChildren.length; index += 1) {
-    const targetChild = targetChildren[index];
-    const patternChild = patternChildren[index];
-    if (targetChild === undefined || patternChild === undefined) return false;
-    if (
-      !matchNode({
-        ...context,
-        target: targetChild,
-        patternNode: patternChild,
-        positionHint: referencePosition(target, targetChild, adapter),
-      })
-    ) {
-      return false;
+function wrappedScalarCapture<RawNode>(
+  context: MatchContext<RawNode>,
+  patternNode: RawNode,
+): Capture<string, unknown, CaptureMap> | undefined {
+  const nodeKind = context.adapter.kind(patternNode);
+  const supportsWrapper =
+    (context.pattern.patternKind === "stmt" && nodeKind === "ExpressionStatement") ||
+    (context.pattern.patternKind === "decl" && nodeKind === "VariableDeclaration");
+  if (!supportsWrapper) return undefined;
+  const indices: number[] = [];
+  for (const node of walk(patternNode, context.adapter)) {
+    const index = captureMarker(context.adapter, node);
+    if (index !== undefined) indices.push(index);
+  }
+  const unique = [...new Set(indices)];
+  if (unique.length !== 1) return undefined;
+  const part = context.pattern.compiled.parts[unique[0] ?? -1];
+  if (part?.kind !== "capture") return undefined;
+  const capturePart = part as Capture<string, unknown, CaptureMap>;
+  if (
+    capturePart.captureType !== "statement" &&
+    capturePart.captureType !== "declaration" &&
+    capturePart.captureType !== "node"
+  ) {
+    return undefined;
+  }
+  return capturePart;
+}
+
+function matchChildSequence<RawNode>(
+  context: MatchContext<RawNode>,
+  targetParent: RawNode,
+  targetChildren: readonly RawNode[],
+  patternChildren: readonly RawNode[],
+  targetIndex: number,
+  patternIndex: number,
+): boolean {
+  if (patternIndex === patternChildren.length) {
+    return targetIndex === targetChildren.length;
+  }
+
+  const patternChild = patternChildren[patternIndex];
+  if (patternChild === undefined) return false;
+  const capturePart = wrappedListCapture(context, patternChild);
+
+  if (capturePart !== undefined) {
+    const remainingPattern = patternChildren.length - patternIndex - 1;
+    const maxLength = targetChildren.length - targetIndex - remainingPattern;
+    if (maxLength < 0) return false;
+    const lengths =
+      capturePart.captureType === "optional"
+        ? [1, 0].filter((length) => length <= maxLength)
+        : Array.from({ length: maxLength + 1 }, (_, index) => maxLength - index);
+
+    for (const length of lengths) {
+      const segment = targetChildren.slice(targetIndex, targetIndex + length);
+      if (!matchesListCaptureItems(segment, capturePart, context.adapter)) {
+        continue;
+      }
+      const captureSnapshot = { ...context.captures };
+      if (capturePart.captureType === "optional") {
+        const node = segment[0];
+        context.captures[capturePart.name] = new RuntimeOptionalCapture(
+          node === undefined
+            ? undefined
+            : new RuntimeExpressionCapture(node, context.file, {
+                adapter: context.adapter,
+                sourceIndex: context.sourceIndex,
+                parentMap: context.parentMap,
+              }),
+        );
+      } else {
+        context.captures[capturePart.name] = new RuntimeNodeListCapture(
+          segment,
+          context.file,
+          targetParent,
+          {
+            adapter: context.adapter,
+            sourceIndex: context.sourceIndex,
+            parentMap: context.parentMap,
+          },
+        );
+      }
+      if (
+        matchChildSequence(
+          context,
+          targetParent,
+          targetChildren,
+          patternChildren,
+          targetIndex + length,
+          patternIndex + 1,
+        )
+      ) {
+        return true;
+      }
+      restoreCaptures(context.captures, captureSnapshot);
     }
+    return false;
+  }
+
+  const targetChild = targetChildren[targetIndex];
+  if (targetChild === undefined) return false;
+  if (
+    !matchNode({
+      ...context,
+      target: targetChild,
+      patternNode: patternChild,
+      positionHint: referencePosition(targetParent, targetChild, context.adapter),
+    })
+  ) {
+    return false;
+  }
+  return matchChildSequence(
+    context,
+    targetParent,
+    targetChildren,
+    patternChildren,
+    targetIndex + 1,
+    patternIndex + 1,
+  );
+}
+
+function wrappedListCapture<RawNode>(
+  context: MatchContext<RawNode>,
+  patternNode: RawNode,
+): Capture<string, unknown, CaptureMap> | undefined {
+  const indices: number[] = [];
+  for (const node of walk(patternNode, context.adapter)) {
+    const index = captureMarker(context.adapter, node);
+    if (index !== undefined) indices.push(index);
+  }
+  const unique = [...new Set(indices)];
+  if (unique.length !== 1) return undefined;
+  const part = context.pattern.compiled.parts[unique[0] ?? -1];
+  if (part?.kind !== "capture") return undefined;
+  const capturePart = part as Capture<string, unknown, CaptureMap>;
+  return LIST_CAPTURE_TYPES.has(capturePart.captureType) &&
+    isListCaptureWrapper(
+      context.adapter.kind(patternNode),
+      captureMarker(context.adapter, patternNode) !== undefined,
+      capturePart.captureType,
+    )
+    ? capturePart
+    : undefined;
+}
+
+function isListCaptureWrapper(
+  nodeKind: string,
+  directMarker: boolean,
+  captureType: Capture<string, unknown>["captureType"],
+): boolean {
+  if (directMarker) return true;
+  if (captureType === "body") return nodeKind === "ExpressionStatement";
+  if (captureType === "props") return nodeKind === "JSXAttribute";
+  if (captureType === "imports") return nodeKind === "ImportSpecifier";
+  if (captureType === "exports") return nodeKind === "ExportSpecifier";
+  return false;
+}
+
+function matchesListCaptureItems<RawNode>(
+  nodes: readonly RawNode[],
+  capturePart: Capture<string, unknown, CaptureMap>,
+  adapter: AstAdapter<RawNode>,
+): boolean {
+  if (capturePart.captureType === "optional" && nodes.length > 1) return false;
+  const inner = capturePart.innerCapture;
+  if (inner === undefined) return true;
+  return nodes.every((node) => matchesCaptureType(node, inner.captureType, adapter));
+}
+
+function restoreCaptures(captures: CaptureMap, snapshot: CaptureMap): void {
+  for (const key of Object.keys(captures)) delete captures[key];
+  Object.assign(captures, snapshot);
+}
+
+const LIST_CAPTURE_TYPES = new Set([
+  "params",
+  "args",
+  "body",
+  "props",
+  "imports",
+  "exports",
+  "optional",
+  "many",
+]);
+
+function matchesCaptureType<RawNode>(
+  node: RawNode,
+  type: Capture<string, unknown>["captureType"],
+  adapter: AstAdapter<RawNode>,
+): boolean {
+  const kind = adapter.kind(node);
+  if (type === "node" || type === "optional" || type === "many") return true;
+  if (type === "object-like") return adapter.isObjectExpression(node);
+  if (type === "identifier") return adapter.isIdentifier(node);
+  if (type === "literal") return adapter.isLiteral(node);
+  if (type === "statement") {
+    return kind.endsWith("Statement") || kind.endsWith("Declaration");
+  }
+  if (type === "declaration") return kind.endsWith("Declaration");
+  if (type === "expression" || type === "reference") {
+    return !adapter.isProgram(node) && !kind.endsWith("Statement") && !kind.endsWith("Declaration");
   }
   return true;
 }
@@ -212,13 +461,17 @@ function compileInnerPattern<RawNode>(
 }
 
 function patternParseSource(pattern: Pattern): string {
-  return pattern.patternKind === "objectExpr" || pattern.patternKind === "expr"
+  if (pattern.patternKind === "decl" && /^__COMORPH_CAPTURE_\d+__$/.test(pattern.source.trim())) {
+    return `const ${pattern.source.trim()} = 0;`;
+  }
+  return pattern.patternKind === "objectExpr" ||
+    pattern.patternKind === "arrayExpr" ||
+    pattern.patternKind === "expr"
     ? `(${pattern.source})`
     : pattern.source;
 }
 
 function captureMarker<RawNode>(adapter: AstAdapter<RawNode>, node: RawNode): number | undefined {
-  if (!adapter.isIdentifier(node)) return undefined;
   const name = adapter.identifierName(node);
   const match = /^__COMORPH_CAPTURE_(\d+)__$/.exec(name ?? "");
   if (match === null) return undefined;
@@ -243,6 +496,13 @@ function candidateKind<RawNode>(
 ): boolean {
   if (kind === "call") return adapter.isCallExpression(node);
   if (kind === "objectExpr") return adapter.isObjectExpression(node);
+  if (kind === "arrayExpr") return adapter.kind(node) === "ArrayExpression";
+  if (kind === "jsx") {
+    return adapter.kind(node) === "JSXElement" || adapter.kind(node) === "JSXFragment";
+  }
+  if (kind === "importDecl") return adapter.kind(node) === "ImportDeclaration";
+  if (kind === "exportDecl") return adapter.kind(node).startsWith("Export");
+  if (kind === "decl") return adapter.kind(node).endsWith("Declaration");
   if (kind === "stmt") {
     return adapter.kind(node).endsWith("Statement") || adapter.kind(node).endsWith("Declaration");
   }
@@ -274,9 +534,11 @@ function collectImports<RawNode>(
   const result = new Map<string, CollectedImportBinding<RawNode>[]>();
   for (const node of walk(file.ast, adapter)) {
     if (!adapter.isImportDeclaration(node)) continue;
+    if (adapter.importDeclarationKind?.(node) === "type") continue;
     const source = adapter.importSource(node);
     if (source === undefined) continue;
     for (const specifier of adapter.importSpecifiers(node)) {
+      if (adapter.importSpecifierIsTypeOnly?.(specifier) === true) continue;
       const local = adapter.importSpecifierLocalName?.(specifier);
       const kind = adapter.importSpecifierKind?.(specifier);
       if (local === undefined || kind === undefined) continue;
@@ -330,12 +592,18 @@ class SemanticModel<RawNode> {
       if (cached !== undefined) return cached;
     }
     const name = referenceName(node, this.adapter) ?? fallbackName;
-    const resolved = this.resolve(node, name);
+    const bindingNode = memberBindingNode(node, this.adapter);
+    const bindingName = referenceName(bindingNode, this.adapter) ?? name;
+    const resolved = this.resolve(bindingNode, bindingName);
     const binding = this.bindingObject(resolved);
     const reference = new RuntimeReferenceCapture(
       node,
       this.file,
-      { adapter: this.adapter, sourceIndex: this.sourceIndex },
+      {
+        adapter: this.adapter,
+        sourceIndex: this.sourceIndex,
+        parentMap: this.parentMap,
+      },
       name,
       binding,
       resolved.shadowed,
@@ -558,11 +826,24 @@ function matchesReferenceKind<RawNode>(
   return kinds.some((kind) => {
     if (kind === "identifier") return adapter.isIdentifier(node);
     if (kind === "member") return adapter.isMemberExpression(node);
-    if (kind === "call-callee" || kind === "import-specifier" || kind === "export-specifier") {
+    if (kind === "call-callee") {
+      return kind === position && (adapter.isIdentifier(node) || adapter.isMemberExpression(node));
+    }
+    if (kind === "import-specifier" || kind === "export-specifier") {
       return kind === position && adapter.isIdentifier(node);
     }
     return kind === position;
   });
+}
+
+function memberBindingNode<RawNode>(node: RawNode, adapter: AstAdapter<RawNode>): RawNode {
+  let current = node;
+  while (adapter.isMemberExpression(current)) {
+    const object = adapter.memberObject(current);
+    if (object === undefined) break;
+    current = object;
+  }
+  return current;
 }
 
 function referencePosition<RawNode>(

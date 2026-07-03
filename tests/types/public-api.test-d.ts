@@ -1,6 +1,21 @@
-import { call, capture, codemod, expr, object, objectExpr } from "comorph";
+import {
+  arrayValue,
+  call,
+  callArgs,
+  capture,
+  codemod,
+  expr,
+  func,
+  imports,
+  jsxProps,
+  object,
+  objectExpr,
+} from "comorph";
 import type {
   BindingReference as PublicBindingReference,
+  LanguageAdapter,
+  NodeCapture as PublicNodeCapture,
+  NodeInput,
   ReferenceCapture as PublicReferenceCapture,
   ReferenceCaptureOptions as PublicReferenceCaptureOptions,
 } from "comorph";
@@ -138,10 +153,62 @@ codemod("type-contract", ({ files }) => {
       return context.symbols.reference("defineConfig") !== undefined;
     })
     .edit(() => {});
+
+  files
+    .jsLike(["src/**/*.{js,ts}", "packages/*/index.ts"])
+    .findNode({ kind: "CallExpression" })
+    .where(({ node }) =>
+      node.text() === "skip()"
+        ? {
+            kind: "skip",
+            reason: { code: "where.rejected", message: "skip" },
+          }
+        : { kind: "pass" },
+    )
+    .edit(({ node }) => {
+      expectType<Equal<typeof node, PublicNodeCapture>>();
+      node.kind();
+      node.language();
+      node.parent();
+      node.ancestors();
+      node.children();
+      node.before(expr`before()`);
+      node.after(expr`after()`);
+      node.remove();
+    });
+
+  files
+    .tsx()
+    .findAll({ kind: "CallExpression" })
+    .filter((node) => node.text().startsWith("target"))
+    .map((node) => node.parent()!)
+    .replaceWith((node) => expr`wrap(${node})`);
+
+  files
+    .language("typescript")
+    .findNode({ kind: "Program" })
+    .edit(() => {
+      imports().addNamed("useState", "react");
+    });
 });
 
-// @ts-expect-error Template substitutions must be pattern parts.
-void expr`${"not-a-pattern-part"}`;
+const stringBuilder = expr`value(${"text"})`;
+expectType<Equal<typeof stringBuilder, import("@comorph/types").TemplateNode>>();
+const nodeInput: NodeInput = arrayValue([1, stringBuilder]);
+void nodeInput;
+
+declare const language: LanguageAdapter;
+void language.id;
+void language.parse;
+
+declare const callNode: PublicNodeCapture;
+callArgs(callNode).append(expr`options`);
+func(callNode)
+  .params()
+  .append(expr`options`);
+
+declare const props: import("comorph").JsxPropsCapture;
+jsxProps(props).set("variant", "contained");
 
 // @ts-expect-error A nested node capture requires a pattern.
 capture.node("node", capture("not-a-pattern"));

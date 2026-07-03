@@ -1,22 +1,20 @@
 export type {
   EditCommand,
+  InsertNodeCommand,
   ObjectPathSegment,
   ObjectPathTrace,
   RemoveNodeCommand,
   RemoveObjectPropertyCommand,
   ReplaceNodeCommand,
-  SetObjectPropertyCommand
+  ReplaceSourceCommand,
+  SetObjectPropertyCommand,
 } from "./command.js";
-export {
-  EditSession,
-  getCurrentEditSession,
-  withEditSession
-} from "./session.js";
+export { EditSession, getCurrentEditSession, withEditSession } from "./session.js";
 export {
   FailEditSignal,
   isEditSignal,
   ReviewEditSignal,
   signalToDiagnostic,
   SkipEditSignal,
-  type EditSignal
+  type EditSignal,
 } from "./signal.js";
