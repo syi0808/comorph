@@ -1,19 +1,24 @@
-import { codemod, func, identifier, stmt } from "comorph";
-import type { FunctionNode } from "comorph";
+import { capture, codemod, decl, expr, func, identifier, stmt } from "comorph";
 
 export default codemod("middleware-signature", ({ files }) => {
+  const legacyMiddleware = decl`function legacyMiddleware(
+    ${capture.identifier("request")},
+    ${capture.identifier("response")},
+    ${capture.identifier("next")}
+  ) {
+    ${capture.body("body")}
+  }`;
+
   files
     .language("typescript")
-    .findNode({ kind: "FunctionDeclaration" })
-    .where(({ node }) => {
-      const fn = node.as<FunctionNode>("FunctionDeclaration");
-      return fn?.name()?.text() === "legacyMiddleware";
-    })
-    .edit(({ node, review }) => {
-      const editor = func(node);
+    .find(legacyMiddleware)
+    .edit(({ request, next }) => {
+      const middleware = request.parent();
+      if (middleware === undefined) return;
+      const editor = func(middleware);
       const params = editor.params();
-      if (params.get(2)?.text() !== "next") {
-        review("Expected the third middleware parameter to be next.");
+      for (const reference of next.binding()?.references() ?? []) {
+        reference.replaceWith(expr`context.next`);
       }
       editor.rename("requestContextMiddleware");
       params.remove(2);
@@ -22,10 +27,4 @@ export default codemod("middleware-signature", ({ files }) => {
       void editor.isAsync();
       void editor.isGenerator();
     });
-
-  files
-    .ts()
-    .findNode({ kind: "CallExpression" })
-    .where(({ node }) => node.text() === "next()")
-    .edit(({ node }) => node.replaceWith(stmt`context.next()`));
 });

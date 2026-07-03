@@ -3,6 +3,26 @@ import { planPatches } from "@comorph/patch";
 import { describe, expect, it } from "vitest";
 
 describe("patch planner diagnostics", () => {
+  it("deduplicates identical source edits from repeated matches", () => {
+    const sourceFile = { path: "input.ts", source: "old", ast: {} };
+    const command = {
+      kind: "source.replace" as const,
+      range: { start: 0, end: 3 },
+      replacement: "new",
+    };
+    const plan = planPatches(
+      {
+        sourceFile,
+        adapter: {} as AstAdapter<object>,
+        sourceIndex: createSourceIndex(sourceFile.source),
+      },
+      [command, { ...command }],
+    );
+
+    expect(plan.patches).toEqual([{ range: command.range, replacement: command.replacement }]);
+    expect(plan.diagnostics).toEqual([]);
+  });
+
   it("rejects a remove command without a resolved source trace", () => {
     const sourceFile = { path: "input.ts", source: "x", ast: {} };
     const plan = planPatches(

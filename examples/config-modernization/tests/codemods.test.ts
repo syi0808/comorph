@@ -30,6 +30,41 @@ testCodemod(configShape, {
   assert: assertions,
 });
 
+testCodemod(configShape, {
+  name: "supports aliased factories and preserves unrelated configuration",
+  fileName: "src/build.ts",
+  input: `
+    import { createLegacyConfig as buildConfig } from "@acme/build-v1";
+    export default buildConfig({
+      mode: "production",
+      server: { port: 8080, host: "0.0.0.0" },
+      sourceMap: true,
+    });
+  `,
+  output: `
+    import { defineBuild as buildConfig } from "@acme/build-v2";
+
+    export default buildConfig({
+      mode: "production",
+      host: "0.0.0.0",
+      sourceMap: true,
+      port: 8080,
+    });
+  `,
+  assert: assertions,
+});
+
+testCodemod(configShape, {
+  name: "ignores an unrelated local factory with the legacy name",
+  fileName: "src/local.ts",
+  input: `
+    const createLegacyConfig = (value) => value;
+    createLegacyConfig({ server: { host: "local", port: 1 } });
+  `,
+  unchanged: true,
+  assert: assertions,
+});
+
 testCodemod(pluginOptions, {
   name: "combines legacy plugin arguments",
   fileName: "src/build.ts",
@@ -41,6 +76,23 @@ testCodemod(pluginOptions, {
     import { definePlugin } from "@acme/build-v2";
 
     const plugin = definePlugin({ name: "audit", options: { verbose: true } });
+  `,
+  assert: assertions,
+});
+
+testCodemod(pluginOptions, {
+  name: "migrates aliases, repeated calls, and trailing arguments",
+  fileName: "src/plugins.ts",
+  input: `
+    import { legacyPlugin as plugin } from "@acme/build-v1";
+    const audit = plugin("audit", { verbose: true }, runtime);
+    const metrics = plugin(getName(), getOptions());
+  `,
+  output: `
+    import { definePlugin } from "@acme/build-v2";
+
+    const audit = definePlugin({ name: "audit", options: { verbose: true } }, runtime);
+    const metrics = definePlugin({ name: getName(), options: getOptions() });
   `,
   assert: assertions,
 });

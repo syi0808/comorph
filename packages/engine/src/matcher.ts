@@ -393,6 +393,7 @@ function isListCaptureWrapper(
   captureType: Capture<string, unknown>["captureType"],
 ): boolean {
   if (directMarker) return true;
+  if (captureType === "many" || captureType === "optional") return true;
   if (captureType === "body") return nodeKind === "ExpressionStatement";
   if (captureType === "props") return nodeKind === "JSXAttribute";
   if (captureType === "imports") return nodeKind === "ImportSpecifier";
@@ -782,7 +783,7 @@ function isReferenceLike<RawNode>(
   parentMap: ParentMap<RawNode>,
 ): boolean {
   if (adapter.isMemberExpression(node)) return true;
-  if (!adapter.isIdentifier(node)) return false;
+  if (!isIdentifierLike(node, adapter)) return false;
 
   const parent = parentMap.parentOf(node);
   if (parent !== undefined) {
@@ -824,7 +825,7 @@ function matchesReferenceKind<RawNode>(
   if (expected === undefined) return true;
   const kinds = Array.isArray(expected) ? expected : [expected];
   return kinds.some((kind) => {
-    if (kind === "identifier") return adapter.isIdentifier(node);
+    if (kind === "identifier") return isIdentifierLike(node, adapter);
     if (kind === "member") return adapter.isMemberExpression(node);
     if (kind === "call-callee") {
       return kind === position && (adapter.isIdentifier(node) || adapter.isMemberExpression(node));
@@ -834,6 +835,10 @@ function matchesReferenceKind<RawNode>(
     }
     return kind === position;
   });
+}
+
+function isIdentifierLike<RawNode>(node: RawNode, adapter: AstAdapter<RawNode>): boolean {
+  return adapter.isIdentifier(node) || adapter.kind(node) === "JSXIdentifier";
 }
 
 function memberBindingNode<RawNode>(node: RawNode, adapter: AstAdapter<RawNode>): RawNode {

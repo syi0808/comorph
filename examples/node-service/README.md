@@ -41,12 +41,12 @@ export { logEvent } from "@acme/logger-v2";
 [`codemods/middleware-signature.ts`](./codemods/middleware-signature.ts) updates the function
 declaration and callback invocation together.
 
-1. Finds `FunctionDeclaration` nodes in TypeScript files.
-2. Uses a typed `FunctionNode` to identify `legacyMiddleware`.
+1. Structurally matches `legacyMiddleware` declarations with `decl`, capturing parameters and body.
+2. Resolves references bound to the captured third callback parameter.
 3. Renames the function to `requestContextMiddleware` through `func()`.
 4. Removes the third `next` parameter and appends `context`.
 5. Prepends `context.startedAt = Date.now()` to the function body.
-6. Replaces `next()` calls with `context.next()`.
+6. Replaces only callback-bound uses with `context.next`, without touching same-named outer values.
 
 If the expected third parameter is absent, `review()` aborts the edit transaction. The first run
 renames the function, so subsequent runs no longer select the same declaration.
@@ -55,18 +55,18 @@ renames the function, so subsequent runs no longer select the same declaration.
 
 [`codemods/logger-api.ts`](./codemods/logger-api.ts) migrates logger calls and module boundaries.
 
+- Matches calls through semantic import references, including named import aliases.
 - Replaces `legacyLog(message, details)` with `logEvent(message, details)`.
 - Builds defaults for missing arguments with `literal()`.
+- Preserves extra arguments and safely handles repeated calls in one file.
 - Replaces the `@acme/logger-v1` named import with a v2 import.
 - Replaces the v1 re-export using a v2 `exportDecl`.
-- Inspects matches through typed `CallNode`, `MemberNode`, `VariableDeclarationNode`,
-  `ImportDeclarationNode`, and `ExportDeclarationNode` APIs.
-- Traverses `details.*` member access through collection `filter()` and `forEach()`.
+- Uses typed `CallNode` and `ExportDeclarationNode` APIs for the nodes it actually edits.
 
 In addition to the normal migration logic,
 [`dev/public-api-reference.ts`](./dev/public-api-reference.ts) documents type-safe usage of less
-common public APIs. It serves as a reference for combined symbol API coverage and is not intended
-to be invoked as a mutating helper.
+common typed-node and collection APIs. Keeping these coverage-only operations outside the
+production codemod prevents example scaffolding from obscuring the migration logic.
 
 The application order of the two codemods is defined in
 [`codemods/index.ts`](./codemods/index.ts).

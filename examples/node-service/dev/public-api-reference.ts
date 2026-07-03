@@ -27,13 +27,19 @@ import type {
   ArgumentListCapture,
   BindingReference,
   EditContext,
+  CallNode,
+  ExportDeclarationNode,
+  FileSelector,
   ImportDeclarationNode,
   JsxPropsCapture,
+  MemberNode,
   NodeCapture,
   NodeListCapture,
   ReferenceCapture,
+  SourceQueryRoot,
   SymbolContext,
   PathTakeResult,
+  VariableDeclarationNode,
 } from "comorph";
 import type { WatchHandle, RunCodebaseResult } from "@comorph/runner";
 
@@ -141,6 +147,50 @@ export function referenceNodeApi(
   node.after(stmt`after();`);
   node.replaceWith(expr`replacement`);
   node.remove();
+}
+
+export function referenceCollectionApi(root: SourceQueryRoot): void {
+  const collection = root
+    .findAll({ kind: "ExpressionStatement" })
+    .filter((node) => node.kind() === "ExpressionStatement")
+    .map((node) => node.parent() ?? node);
+  collection.forEach((node) => void node.span());
+  void collection.first();
+  void collection.at(0);
+  collection.replaceWith((node) => node);
+  collection.remove();
+}
+
+export function referenceSelectorApi(files: FileSelector): void {
+  files
+    .js()
+    .use(policy.conservative)
+    .findNode({ kind: "ExpressionStatement" })
+    .edit(({ node }) => void node.kind());
+  void files.jsx();
+}
+
+export function referenceTypedNodeApi(
+  callNode: CallNode,
+  member: MemberNode,
+  variable: VariableDeclarationNode,
+  exported: ExportDeclarationNode,
+  imported: ImportDeclarationNode,
+): void {
+  void callNode.callee();
+  void callNode.args();
+  void callNode.isCalled("target");
+  void callNode.importedFrom("pkg", "target");
+  void member.object();
+  void member.property();
+  void member.computed();
+  void member.path();
+  void variable.declarationKind();
+  void variable.declarators();
+  void exported.source();
+  void exported.specifiers();
+  void imported.source();
+  void imported.specifiers();
 }
 
 export function referenceSemanticApi(

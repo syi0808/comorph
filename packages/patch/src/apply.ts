@@ -12,7 +12,7 @@ export function validatePatches(
   patches: readonly SourcePatch[],
 ): PatchValidationResult {
   const diagnostics: Diagnostic[] = [];
-  const sorted = [...patches].sort(
+  const sorted = uniquePatches(patches).sort(
     (left, right) => left.range.start - right.range.start || left.range.end - right.range.end,
   );
   let previous: SourcePatch | undefined;
@@ -65,7 +65,7 @@ export function validatePatches(
 }
 
 export function applyPatches(source: string, patches: readonly SourcePatch[]): string {
-  const sorted = [...patches].sort((left, right) => {
+  const sorted = uniquePatches(patches).sort((left, right) => {
     if (left.range.start !== right.range.start) {
       return right.range.start - left.range.start;
     }
@@ -92,4 +92,14 @@ export function applyPatches(source: string, patches: readonly SourcePatch[]): s
     output = output.slice(0, patch.range.start) + patch.replacement + output.slice(patch.range.end);
   }
   return output;
+}
+
+function uniquePatches(patches: readonly SourcePatch[]): SourcePatch[] {
+  const seen = new Set<string>();
+  return patches.filter((patch) => {
+    const key = `${patch.range.start}:${patch.range.end}:${patch.replacement}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

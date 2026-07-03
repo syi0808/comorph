@@ -1,5 +1,10 @@
 import { getCaptureRuntime, type SourceIndex } from "@comorph/ast";
-import { getCurrentEditSession, ReviewEditSignal, SkipEditSignal } from "@comorph/edit";
+import {
+  getCurrentEditSession,
+  ReviewEditSignal,
+  SkipEditSignal,
+  type ReplaceSourceCommand,
+} from "@comorph/edit";
 import type { AstAdapter } from "@comorph/ast";
 import type {
   Diagnostic,
@@ -79,7 +84,8 @@ class JsxPropsEditorImpl implements JsxPropsEditor {
     const ownerRange = nodeRange(this.adapter, this.sourceIndex, this.input.node);
     if (ownerRange === undefined) throw missingSpan(name);
     const ownerText = this.sourceIndex.text(ownerRange);
-    const closingIndex = ownerText.lastIndexOf(ownerText.trimEnd().endsWith("/>") ? "/>" : ">");
+    const selfClosing = ownerText.trimEnd().endsWith("/>");
+    const closingIndex = ownerText.lastIndexOf(selfClosing ? "/>" : ">");
     if (closingIndex < 0) throw missingSpan(name);
     let insertionIndex = closingIndex;
     while (
@@ -88,13 +94,27 @@ class JsxPropsEditorImpl implements JsxPropsEditor {
     ) {
       insertionIndex -= 1;
     }
-    getCurrentEditSession().addCommand({
+    const session = getCurrentEditSession();
+    const range = {
+      start: ownerRange.start + insertionIndex,
+      end: ownerRange.start + closingIndex,
+    };
+    const existing = session.commands.find(
+      (command): command is ReplaceSourceCommand =>
+        command.kind === "source.replace" &&
+        command.range.start === range.start &&
+        command.range.end === range.end,
+    );
+    const property = formatJsxProp(name, value);
+    const trailingSpace = selfClosing ? " " : "";
+    if (existing !== undefined) {
+      existing.replacement = `${existing.replacement.trimEnd()} ${property}${trailingSpace}`;
+      return;
+    }
+    session.addCommand({
       kind: "source.replace",
-      range: {
-        start: ownerRange.start + insertionIndex,
-        end: ownerRange.start + closingIndex,
-      },
-      replacement: ` ${formatJsxProp(name, value)} `,
+      range,
+      replacement: ` ${property}${trailingSpace}`,
     });
   }
 

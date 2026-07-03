@@ -1,11 +1,12 @@
-import { Button, Stack } from "@acme/ui-v1";
+import { Button as LegacyButton, Stack as Grid } from "@acme/ui-v1";
 
 export function Card() {
   return (
     <>
-      <Stack direction="row" spacing={2} />
+      <Grid aria-label="card actions" spacing={2} direction="row" align="center" />
       <LegacyPanel>
-        <Button color="primary" disabled />
+        <header>Actions</header>
+        <LegacyButton size="small" disabled color="primary" />
       </LegacyPanel>
     </>
   );

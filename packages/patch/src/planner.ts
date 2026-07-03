@@ -180,7 +180,17 @@ export function planPatches<RawNode>(
   }
 
   if (diagnostics.length > 0) return { patches: [], diagnostics };
-  return { patches, diagnostics };
+  return { patches: deduplicatePatches(patches), diagnostics };
+}
+
+function deduplicatePatches(patches: readonly SourcePatch[]): SourcePatch[] {
+  const seen = new Set<string>();
+  return patches.filter((patch) => {
+    const key = `${patch.range.start}:${patch.range.end}:${patch.replacement}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function propertyContextRange<RawNode>(

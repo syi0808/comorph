@@ -667,6 +667,41 @@ describe("call matcher", () => {
     ]);
   });
 
+  it("captures imported JSX tag references and variadic children", async () => {
+    const seen: string[] = [];
+    const transform = codemod("jsx-reference-and-children", ({ files }) => {
+      files
+        .tsx()
+        .find(
+          jsx`<${capture.reference("component", {
+            kind: "identifier",
+          })} ${capture.props("props")} />`,
+        )
+        .where(({ component }) => component.importedFrom("ui", "Button"))
+        .edit(({ component }) => seen.push(`component:${component.name()}`));
+      files
+        .tsx()
+        .find(jsx`<Panel>{${capture.many("children")}}</Panel>`)
+        .edit(({ children }) => seen.push(`children:${children.items.length}`));
+    });
+
+    await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.tsx",
+          source:
+            'import { Button as Action } from "ui";\n' +
+            "const button = <Action disabled />;\n" +
+            "const panel = <Panel><span>one</span><span>two</span></Panel>;\n",
+        },
+      ],
+    });
+
+    expect(seen).toEqual(["component:Action", "children:2"]);
+  });
+
   it("captures whole statements and declarations with typed captures", async () => {
     const statements: string[] = [];
     const declarations: string[] = [];

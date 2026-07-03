@@ -1,13 +1,19 @@
-import { callArgs, codemod, imports, object } from "comorph";
+import { call, capture, codemod, imports, object } from "comorph";
 
 export default codemod("config-shape", ({ files }) => {
   files
     .jsLike()
-    .findNode({ kind: "CallExpression" })
-    .where(({ node }) => node.text().startsWith("createLegacyConfig("))
-    .edit(({ node, skip }) => {
-      const config = callArgs(node).get(0);
-      if (config === undefined) return skip("createLegacyConfig has no argument");
+    .find(
+      call`${capture.reference("factory", {
+        kind: "call-callee",
+      })}(${capture.objectLike("config")})`,
+    )
+    .where(
+      ({ factory }) =>
+        factory.importedFrom("@acme/build-v1", "createLegacyConfig") &&
+        factory.binding()?.importBinding()?.kind === "named",
+    )
+    .edit(({ factory, config }) => {
       const editor = object(config);
       const host = editor.get("server.host").valueOrSkip();
       const port = editor.get("server.port").valueOrSkip();
@@ -17,6 +23,6 @@ export default codemod("config-shape", ({ files }) => {
 
       const manager = imports();
       manager.removeNamed("createLegacyConfig", "@acme/build-v1");
-      manager.addNamed("defineBuild", "@acme/build-v2", "createLegacyConfig");
+      manager.addNamed("defineBuild", "@acme/build-v2", factory.name());
     });
 });

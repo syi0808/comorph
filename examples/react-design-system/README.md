@@ -52,23 +52,24 @@ reduces unnecessary tag-renaming diffs in large migrations.
 [`codemods/button-props.ts`](./codemods/button-props.ts) finds self-closing `Button` elements with a
 structural pattern.
 
-1. Captures the complete property list with `capture.props()`.
+1. Captures the imported JSX tag reference and complete property list.
 2. Removes `color` while preserving its value with `jsxProps().take("color")`.
 3. Maps `primary → brand` and `secondary → accent` through `mapString()`.
 4. Writes the mapped value to the new `tone` property.
 5. Removes the boolean `disabled` property.
-6. Removes the v1 `Button` import and adds `ActionButton as Button`.
+6. Removes the v1 `Button` import and preserves any existing local alias for `ActionButton`.
 
-Inputs containing dynamic expressions, spreads, or duplicate properties are handled through JSX
-domain diagnostics when their safety cannot be established.
+Both self-closing and child-bearing elements are supported. Inputs containing dynamic expressions,
+spreads, or duplicate properties are handled through JSX domain diagnostics when their safety
+cannot be established.
 
 ### `stack-layout`
 
 [`codemods/stack-layout.ts`](./codemods/stack-layout.ts) registers two transformations:
 
-- Replaces `<Stack direction="row" spacing={2} />` with `<Stack axis="row" gap={2} />` and adds the
-  `Flex as Stack` import.
-- Wraps the first child of `LegacyPanel` in `LayoutItem`.
+- Matches imported `Stack` elements regardless of prop order or whether they contain children,
+  preserves unrelated props and children, and moves `direction`/`spacing` to `axis`/`gap`.
+- Captures all `LegacyPanel` children and wraps the first meaningful child in `LayoutItem`.
 
 The second transformation uses `jsxChildren()` and skips panels that already contain a
 `LayoutItem`. Applying the codemod repeatedly therefore leaves the output unchanged.

@@ -46,8 +46,8 @@ alias. To rename the local name as well, add `rename()` to a reference capture.
 
 [`codemods/config-shape.ts`](./codemods/config-shape.ts) performs the following operations:
 
-1. Finds `CallExpression` nodes that invoke `createLegacyConfig(...)`.
-2. Reads the first configuration argument with `callArgs()`.
+1. Matches calls with `call` and captures the callee plus object argument.
+2. Verifies that the callee resolves to the v1 named import, including local aliases.
 3. Reads `server.host` and `server.port` through `object()`.
 4. Writes the values to top-level `host` and `port` properties and removes `server`.
 5. Removes the v1 import and adds a v2 alias import through `imports()`.
@@ -59,13 +59,14 @@ safely produce diagnostics instead of breaking the entire file.
 
 [`codemods/plugin-options.ts`](./codemods/plugin-options.ts) performs the following operations:
 
-1. Finds `legacyPlugin(...)` calls.
-2. Reads the plugin name and options with `callArgs()`.
+1. Matches imported `legacyPlugin(...)` calls and captures their complete argument lists.
+2. Reads the plugin name and options while preserving additional trailing arguments.
 3. Builds `definePlugin({ name, options })` using `objectValue()` and `callValue()`.
 4. Removes the v1 import and adds the v2 `definePlugin` import.
 5. Reports calls with missing arguments as an `edit.plugin-args` review diagnostic.
 
-Both codemods are exported in application order through the `codemods` tuple in
+Both codemods handle repeated calls in one file and ignore shadowed or unrelated functions with
+the same local names. They are exported in application order through the `codemods` tuple in
 [`codemods/index.ts`](./codemods/index.ts).
 
 ## Directory structure
