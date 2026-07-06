@@ -1,5 +1,16 @@
 export { capture } from "./capture.js";
-export { arrayValue, callValue, identifier, literal, objectValue } from "./builders.js";
+export {
+  arrayValue,
+  callValue,
+  identifier,
+  literal,
+  objectValue,
+  property,
+  spread,
+  type ObjectPropertyBuilder,
+  type ObjectSpreadBuilder,
+  type ObjectValueEntry,
+} from "./builders.js";
 export { assertUniqueCaptureNames, DuplicateCaptureNameError } from "./duplicate.js";
 export {
   arrayExpr,
@@ -10,5 +21,6 @@ export {
   importDecl,
   jsx,
   objectExpr,
+  objectProperty,
   stmt,
 } from "./tags.js";

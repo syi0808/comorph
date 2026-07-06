@@ -27,13 +27,41 @@ interface ImportRecord {
   namespaceLocal?: string;
   named: NamedImport[];
   sideEffectOnly: boolean;
+  declarationTypeOnly: boolean;
   commentSensitive: boolean;
 }
 
 export interface ImportManager {
   addDefault(local: string, source: string): void;
-  addNamed(imported: string, source: string, local?: string): void;
-  removeNamed(imported: string, source: string): void;
+  addNamed(imported: string, source: string, localOrOptions?: string | NamedImportOptions): void;
+  removeNamed(imported: string, source: string, options?: { typeOnly?: boolean }): void;
+  moveNamed(options: MoveNamedImportOptions): void;
+  renameNamed(options: RenameNamedImportOptions): void;
+  changeSource(options: ChangeImportSourceOptions): void;
+}
+
+export interface NamedImportOptions {
+  local?: string;
+  typeOnly?: boolean;
+}
+
+export interface MoveNamedImportOptions {
+  imported: string;
+  from: string;
+  to: string;
+  newImported?: string;
+  typeOnly?: boolean;
+}
+
+export interface RenameNamedImportOptions {
+  imported: string;
+  source: string;
+  newImported: string;
+}
+
+export interface ChangeImportSourceOptions {
+  from: string;
+  to: string;
 }
 
 const managers = new WeakMap<EditSession, ImportManagerImpl>();
@@ -64,7 +92,7 @@ class ImportManagerImpl implements ImportManager {
 
   addDefault(local: string, source: string): void {
     assertIdentifier(local);
-    const record = this.valueRecord(source) ?? this.newRecord(source);
+    const record = this.valueRecord(source, false) ?? this.newRecord(source);
     this.assertEditable(record);
     if (record.defaultLocal === local) return;
     if (record.defaultLocal !== undefined) {
@@ -78,35 +106,90 @@ class ImportManagerImpl implements ImportManager {
     this.flush(record);
   }
 
-  addNamed(imported: string, source: string, local = imported): void {
+  addNamed(
+    imported: string,
+    source: string,
+    localOrOptions: string | NamedImportOptions = {},
+  ): void {
+    const options = typeof localOrOptions === "string" ? { local: localOrOptions } : localOrOptions;
+    const local = options.local ?? imported;
+    const typeOnly = options.typeOnly === true;
     assertIdentifier(imported);
     assertIdentifier(local);
-    const record = this.valueRecord(source) ?? this.newRecord(source);
+    const record = this.valueRecord(source, typeOnly) ?? this.newRecord(source);
     this.assertEditable(record);
     if (
       record.named.some(
-        (item) => !item.typeOnly && item.imported === imported && item.local === local,
+        (item) => item.typeOnly === typeOnly && item.imported === imported && item.local === local,
       )
     ) {
       return;
     }
-    record.named.push({ imported, local, typeOnly: false });
+    record.named.push({ imported, local, typeOnly });
     record.sideEffectOnly = false;
     this.flush(record);
   }
 
-  removeNamed(imported: string, source: string): void {
-    const record = this.valueRecord(source);
+  removeNamed(imported: string, source: string, options: { typeOnly?: boolean } = {}): void {
+    const record = this.valueRecord(source, options.typeOnly);
     if (record === undefined) return;
     this.assertEditable(record);
     const originalLength = record.named.length;
-    record.named = record.named.filter((item) => item.typeOnly || item.imported !== imported);
+    record.named = record.named.filter(
+      (item) =>
+        item.imported !== imported ||
+        (options.typeOnly !== undefined && item.typeOnly !== options.typeOnly),
+    );
     if (record.named.length === originalLength) return;
     this.flush(record);
   }
 
-  private valueRecord(source: string): ImportRecord | undefined {
-    return this.records.find((record) => record.source === source && record.node !== undefined);
+  moveNamed(options: MoveNamedImportOptions): void {
+    const source = this.records.find((record) => record.source === options.from);
+    const existing = source?.named.find(
+      (item) =>
+        item.imported === options.imported &&
+        (options.typeOnly === undefined || item.typeOnly === options.typeOnly),
+    );
+    const imported = options.newImported ?? options.imported;
+    const local =
+      options.newImported !== undefined && existing?.local === options.imported
+        ? options.newImported
+        : (existing?.local ?? imported);
+    const typeOnly = options.typeOnly ?? existing?.typeOnly ?? false;
+    this.removeNamed(
+      options.imported,
+      options.from,
+      options.typeOnly === undefined ? {} : { typeOnly: options.typeOnly },
+    );
+    this.addNamed(imported, options.to, { local, typeOnly });
+  }
+
+  renameNamed(options: RenameNamedImportOptions): void {
+    const record = this.records.find((item) => item.source === options.source);
+    if (record === undefined) return;
+    this.assertEditable(record);
+    const item = record.named.find((named) => named.imported === options.imported);
+    if (item === undefined) return;
+    item.imported = options.newImported;
+    this.flush(record);
+  }
+
+  changeSource(options: ChangeImportSourceOptions): void {
+    for (const record of this.records.filter((item) => item.source === options.from)) {
+      this.assertEditable(record);
+      record.source = options.to;
+      this.flush(record);
+    }
+  }
+
+  private valueRecord(source: string, typeOnly?: boolean): ImportRecord | undefined {
+    return this.records.find(
+      (record) =>
+        record.source === source &&
+        record.node !== undefined &&
+        (typeOnly === undefined || record.declarationTypeOnly === typeOnly),
+    );
   }
 
   private newRecord(source: string): ImportRecord {
@@ -114,6 +197,7 @@ class ImportManagerImpl implements ImportManager {
       source,
       named: [],
       sideEffectOnly: false,
+      declarationTypeOnly: false,
       commentSensitive: false,
     };
     this.records.push(record);
@@ -179,7 +263,6 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
   const records: ImportRecord[] = [];
   for (const node of walk(runtime.file.ast, runtime.adapter)) {
     if (!runtime.adapter.isImportDeclaration(node)) continue;
-    if (runtime.adapter.importDeclarationKind?.(node) === "type") continue;
     const source = runtime.adapter.importSource(node);
     const span = runtime.adapter.span(node);
     if (source === undefined || span === undefined) continue;
@@ -196,6 +279,7 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
       range,
       named: [],
       sideEffectOnly: runtime.adapter.importSpecifiers(node).length === 0,
+      declarationTypeOnly: runtime.adapter.importDeclarationKind?.(node) === "type",
       commentSensitive: /\/\/|\/\*/.test(text),
     };
     for (const specifier of runtime.adapter.importSpecifiers(node)) {
@@ -210,7 +294,9 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
           record.named.push({
             imported,
             local,
-            typeOnly: runtime.adapter.importSpecifierIsTypeOnly?.(specifier) === true,
+            typeOnly:
+              record.declarationTypeOnly ||
+              runtime.adapter.importSpecifierIsTypeOnly?.(specifier) === true,
           });
         }
       }
@@ -231,7 +317,7 @@ function renderImport(record: ImportRecord): string {
       .map((item) => {
         const name =
           item.imported === item.local ? item.imported : `${item.imported} as ${item.local}`;
-        return item.typeOnly ? `type ${name}` : name;
+        return item.typeOnly && !record.declarationTypeOnly ? `type ${name}` : name;
       })
       .join(", ");
     bindings.push(`{ ${named} }`);
@@ -239,7 +325,7 @@ function renderImport(record: ImportRecord): string {
   if (bindings.length === 0) {
     return record.sideEffectOnly ? `import ${JSON.stringify(record.source)};` : "";
   }
-  return `import ${bindings.join(", ")} from ${JSON.stringify(record.source)};`;
+  return `import${record.declarationTypeOnly ? " type" : ""} ${bindings.join(", ")} from ${JSON.stringify(record.source)};`;
 }
 
 function* walk(root: unknown, adapter: AstAdapter): Iterable<unknown> {

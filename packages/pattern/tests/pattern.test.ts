@@ -11,6 +11,8 @@ import {
   identifier,
   jsx,
   literal,
+  property,
+  spread,
   objectValue,
   objectExpr,
 } from "@comorph/pattern";
@@ -165,5 +167,12 @@ describe("pattern capture validation", () => {
     );
     expect(() => identifier("not-valid!")).toThrow(/Invalid JavaScript identifier/);
     expect(() => literal(Number.NaN)).toThrow(/must be finite/);
+
+    expect(
+      objectValue([
+        property("browser", identifier("browser")),
+        spread(identifier("providerOptions")),
+      ]).source,
+    ).toBe("{ browser: browser, ...providerOptions }");
   });
 });

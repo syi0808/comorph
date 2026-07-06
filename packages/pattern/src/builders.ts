@@ -1,9 +1,38 @@
 import type { NodeInput, TemplateNode } from "@comorph/types";
 
-export function objectValue(properties: Readonly<Record<string, NodeInput>>): TemplateNode {
-  const entries = Object.entries(properties).map(
-    ([key, value]) => `${propertyKey(key)}: ${serializeNodeInput(value)}`,
-  );
+export interface ObjectPropertyBuilder {
+  readonly kind: "property";
+  readonly key: string;
+  readonly value: NodeInput;
+}
+
+export interface ObjectSpreadBuilder {
+  readonly kind: "spread";
+  readonly value: NodeInput;
+}
+
+export type ObjectValueEntry = ObjectPropertyBuilder | ObjectSpreadBuilder;
+
+export function property(key: string, value: NodeInput): ObjectPropertyBuilder {
+  return { kind: "property", key, value };
+}
+
+export function spread(value: NodeInput): ObjectSpreadBuilder {
+  return { kind: "spread", value };
+}
+
+export function objectValue(
+  properties: Readonly<Record<string, NodeInput>> | readonly ObjectValueEntry[],
+): TemplateNode {
+  const entries = Array.isArray(properties)
+    ? properties.map((entry) =>
+        entry.kind === "spread"
+          ? `...${serializeNodeInput(entry.value)}`
+          : `${propertyKey(entry.key)}: ${serializeNodeInput(entry.value)}`,
+      )
+    : Object.entries(properties).map(
+        ([key, value]) => `${propertyKey(key)}: ${serializeNodeInput(value)}`,
+      );
   return template(`{ ${entries.join(", ")} }`);
 }
 

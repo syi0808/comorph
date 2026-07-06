@@ -1,4 +1,11 @@
-export { imports, type ImportManager } from "./imports.js";
+export {
+  imports,
+  type ChangeImportSourceOptions,
+  type ImportManager,
+  type MoveNamedImportOptions,
+  type NamedImportOptions,
+  type RenameNamedImportOptions,
+} from "./imports.js";
 export { callArgs, type CallArgsEditor } from "./call.js";
 export { arrayElements, type ArrayElementsEditor } from "./array.js";
 export {
@@ -14,6 +21,9 @@ export {
   ObjectEditorImpl,
   type AssignableValue,
   type ObjectEditor,
+  type ObjectEntriesResult,
+  type ObjectEntry,
+  type ObjectRenameResult,
   type ObjectSetOptions,
   type PathHasResult,
   type PathRemoveResult,

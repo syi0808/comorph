@@ -10,6 +10,10 @@ import {
   jsxProps,
   object,
   objectExpr,
+  objectProperty,
+  objectValue,
+  property,
+  spread,
 } from "comorph";
 
 const dxPattern = call`${capture.callee("callee")}(${capture.args("args")})`;
@@ -36,6 +40,7 @@ import type {
   OptionalCapture,
   PatternCaptures,
   ReferenceCapture,
+  ObjectPropertyCapture,
 } from "@comorph/types";
 
 type Equal<Left, Right> =
@@ -55,6 +60,7 @@ const pattern = call`configure(
 const referencePattern = call`${capture.reference("callee", { kind: "call-callee" })}(
     ${capture.objectLike("referenceConfig")}
   )`;
+const propertyPattern = objectProperty`reporters: ${capture("propertyValue")}`;
 
 type Captures = PatternCaptures<typeof pattern>;
 
@@ -66,6 +72,9 @@ expectType<Equal<Captures["config"], ObjectLikeCapture>>();
 expectType<Equal<Captures["fallback"], OptionalCapture<ExpressionCapture>>>();
 
 type ReferenceCaptures = PatternCaptures<typeof referencePattern>;
+type PropertyCaptures = PatternCaptures<typeof propertyPattern>;
+expectType<Equal<PropertyCaptures["property"], ObjectPropertyCapture>>();
+expectType<Equal<PropertyCaptures["propertyValue"], ExpressionCapture>>();
 
 expectType<Equal<keyof ReferenceCaptures, "callee" | "referenceConfig">>();
 expectType<Equal<ReferenceCaptures["callee"], ReferenceCapture>>();
@@ -199,6 +208,20 @@ codemod("type-contract", ({ files }) => {
     .findNode({ kind: "Program" })
     .edit(() => {
       imports().addNamed("useState", "react");
+      imports().addNamed("Props", "react", { typeOnly: true });
+      imports().moveNamed({
+        imported: "WorkspaceSpec",
+        from: "vitest",
+        to: "vitest/node",
+        newImported: "TestSpecification",
+        typeOnly: true,
+      });
+      imports().renameNamed({
+        imported: "WorkspaceSpec",
+        source: "vitest",
+        newImported: "TestSpecification",
+      });
+      imports().changeSource({ from: "old", to: "new" });
     });
 });
 
@@ -206,6 +229,7 @@ const stringBuilder = expr`value(${"text"})`;
 expectType<Equal<typeof stringBuilder, import("@comorph/types").TemplateNode>>();
 const nodeInput: NodeInput = arrayValue([1, stringBuilder]);
 void nodeInput;
+void objectValue([property("enabled", true), spread(expr`options`)]);
 
 declare const language: LanguageAdapter;
 void language.id;

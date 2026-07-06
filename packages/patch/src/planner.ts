@@ -66,7 +66,10 @@ export function planPatches<RawNode>(
 
     const paired = removals.find((remove) => {
       if (remove.trace === undefined || consumed.has(remove)) return false;
-      const effective = effectiveRemoval(context.adapter, remove.trace);
+      const effective =
+        remove.trace.segments.at(-1)?.object === set.targetObject
+          ? remove.trace.segments.at(-1)
+          : effectiveRemoval(context.adapter, remove.trace);
       return (
         effective !== undefined &&
         effective.object === set.targetObject &&
@@ -75,7 +78,10 @@ export function planPatches<RawNode>(
     });
 
     if (paired?.trace !== undefined) {
-      const effective = effectiveRemoval(context.adapter, paired.trace);
+      const effective =
+        paired.trace.segments.at(-1)?.object === set.targetObject
+          ? paired.trace.segments.at(-1)
+          : effectiveRemoval(context.adapter, paired.trace);
       const range = effective === undefined ? undefined : nodeRange(context, effective.property);
       const value = serializeValue(context, set.value);
       if (range === undefined || value === undefined) {
@@ -95,6 +101,51 @@ export function planPatches<RawNode>(
       consumed.add(paired);
       consumed.add(set);
     }
+  }
+
+  for (const set of sets) {
+    if (consumed.has(set) || set.existingTrace !== undefined) continue;
+    const group = sets.filter(
+      (candidate) =>
+        !consumed.has(candidate) &&
+        candidate.existingTrace === undefined &&
+        candidate.target === set.target &&
+        candidate.targetObject === set.targetObject &&
+        candidate.insert === set.insert,
+    );
+    if (group.length < 2) continue;
+    const patch = insertionPatchMany(context, group);
+    if (patch === undefined) {
+      diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, set.path));
+    } else if (containsComment(context.sourceIndex.text(patch.range))) {
+      diagnostics.push(commentDiagnostic(context.sourceFile.path, patch.range));
+    } else {
+      patches.push(patch);
+    }
+    for (const command of group) consumed.add(command);
+  }
+
+  for (const removal of removals) {
+    if (consumed.has(removal) || removal.trace === undefined) continue;
+    const effective = effectiveRemoval(context.adapter, removal.trace);
+    if (effective === undefined) continue;
+    const group = removals.filter((candidate) => {
+      if (consumed.has(candidate) || candidate.trace === undefined) return false;
+      return effectiveRemoval(context.adapter, candidate.trace)?.object === effective.object;
+    });
+    if (group.length < 2) continue;
+    const segments = group
+      .map((candidate) => effectiveRemoval(context.adapter, candidate.trace!))
+      .filter((segment): segment is ObjectPathSegment => segment !== undefined);
+    const patch = removalPatchMany(context, effective.object, segments);
+    if (patch === undefined) {
+      diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, removal.path));
+    } else if (containsComment(context.sourceIndex.text(patch.range))) {
+      diagnostics.push(commentDiagnostic(context.sourceFile.path, patch.range));
+    } else {
+      patches.push(patch);
+    }
+    for (const command of group) consumed.add(command);
   }
 
   for (const command of commands) {
@@ -192,7 +243,70 @@ export function planPatches<RawNode>(
   }
 
   if (diagnostics.length > 0) return { patches: [], diagnostics };
-  return { patches: deduplicatePatches(patches), diagnostics };
+  return {
+    patches: consolidateObjectSubtreePatches(context, commands, deduplicatePatches(patches)),
+    diagnostics,
+  };
+}
+
+function consolidateObjectSubtreePatches<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  commands: readonly EditCommand[],
+  patches: readonly SourcePatch[],
+): SourcePatch[] {
+  let result = [...patches];
+  const roots = new Map<string, PatchRange>();
+
+  for (const command of commands) {
+    if (command.kind !== "object.remove-property" && command.kind !== "object.set-property") {
+      continue;
+    }
+    const tracedRoot =
+      command.kind === "object.remove-property"
+        ? command.trace?.rootObject
+        : command.existingTrace?.rootObject;
+    const target = command.target as { raw?: () => unknown };
+    const rawTarget = typeof target?.raw === "function" ? target.raw() : undefined;
+    const root =
+      tracedRoot ??
+      (rawTarget !== undefined && context.adapter.isObjectExpression(rawTarget as RawNode)
+        ? rawTarget
+        : undefined);
+    if (root === undefined) continue;
+    const range = nodeRange(context, root);
+    if (range !== undefined) roots.set(`${range.start}:${range.end}`, range);
+  }
+
+  const ranges = [...roots.values()].sort(
+    (left, right) => right.end - right.start - (left.end - left.start),
+  );
+  for (const root of ranges) {
+    const contained = result.filter(
+      (patch) => patch.range.start >= root.start && patch.range.end <= root.end,
+    );
+    if (contained.length < 2 || hasPatchOverlap(contained)) continue;
+    let replacement = context.sourceIndex.text(root);
+    for (const patch of [...contained].sort(
+      (left, right) => right.range.start - left.range.start,
+    )) {
+      const start = patch.range.start - root.start;
+      const end = patch.range.end - root.start;
+      replacement = replacement.slice(0, start) + patch.replacement + replacement.slice(end);
+    }
+    const containedSet = new Set(contained);
+    result = [...result.filter((patch) => !containedSet.has(patch)), { range: root, replacement }];
+  }
+  return result;
+}
+
+function hasPatchOverlap(patches: readonly SourcePatch[]): boolean {
+  const sorted = [...patches].sort(
+    (left, right) => left.range.start - right.range.start || left.range.end - right.range.end,
+  );
+  return sorted.some((patch, index) => {
+    const previous = sorted[index - 1];
+    return previous !== undefined && patch.range.start < previous.range.end;
+  });
 }
 
 function deduplicatePatches(patches: readonly SourcePatch[]): SourcePatch[] {
@@ -275,20 +389,78 @@ function removalPatch<RawNode>(
   };
 }
 
+function removalPatchMany<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  object: unknown,
+  removed: readonly ObjectPathSegment[],
+): SourcePatch | undefined {
+  const objectRange = nodeRange(context, object);
+  if (objectRange === undefined) return undefined;
+  const members = context.adapter.objectMembers(object as RawNode);
+  const removedNodes = new Set(removed.map((segment) => segment.property));
+  const retained = members.filter((member) => !removedNodes.has(member.node));
+  const source = context.sourceIndex.text(objectRange);
+  const multiline = source.includes("\n");
+  const trailingComma = /,\s*}$/.test(source);
+  const memberSources: string[] = [];
+  for (const member of retained) {
+    const range = nodeRange(context, member.node);
+    if (range === undefined) return undefined;
+    memberSources.push(context.sourceIndex.text(range));
+  }
+
+  let replacement: string;
+  if (!multiline) {
+    const padded = /^\{\s/.test(source) || /\s}$/.test(source);
+    replacement =
+      memberSources.length === 0
+        ? padded
+          ? "{  }"
+          : "{}"
+        : `{${padded ? " " : ""}${memberSources.join(", ")}${trailingComma ? "," : ""}${padded ? " " : ""}}`;
+  } else {
+    const closingIndent = indentationAt(context.sourceIndex, objectRange.end - 1);
+    const firstRetained = retained[0];
+    const firstRange =
+      firstRetained === undefined ? undefined : nodeRange(context, firstRetained.node);
+    const memberIndent =
+      firstRange === undefined
+        ? `${closingIndent}  `
+        : indentationAt(context.sourceIndex, firstRange.start);
+    replacement =
+      memberSources.length === 0
+        ? `{\n${closingIndent}}`
+        : `{\n${memberIndent}${memberSources.join(`,\n${memberIndent}`)}${trailingComma ? "," : ""}\n${closingIndent}}`;
+  }
+  return { range: objectRange, replacement };
+}
+
 function insertionPatch<RawNode>(
   context: PatchPlannerContext<RawNode>,
   command: SetObjectPropertyCommand,
 ): SourcePatch | undefined {
+  return insertionPatchMany(context, [command]);
+}
+
+function insertionPatchMany<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  commands: readonly SetObjectPropertyCommand[],
+): SourcePatch | undefined {
+  const command = commands[0];
+  if (command === undefined) return undefined;
   const objectNode = command.targetObject as RawNode | undefined;
   if (objectNode === undefined || !context.adapter.isObjectExpression(objectNode)) {
     return undefined;
   }
   const objectRange = nodeRange(context, objectNode);
-  const value = serializeValue(context, command.value);
-  if (objectRange === undefined || value === undefined) return undefined;
-
-  const key = formatPropertyKey(lastPathSegment(command.path));
-  const property = `${key}: ${value}`;
+  if (objectRange === undefined) return undefined;
+  const properties: string[] = [];
+  for (const item of commands) {
+    const value = serializeValue(context, item.value);
+    if (value === undefined) return undefined;
+    properties.push(`${formatPropertyKey(lastPathSegment(item.path))}: ${value}`);
+  }
+  const property = properties.join(", ");
   const members = context.adapter.objectMembers(objectNode);
   const open = objectRange.start;
   const close = objectRange.end - 1;
@@ -313,7 +485,7 @@ function insertionPatch<RawNode>(
     return {
       range: { start: firstRange.start, end: firstRange.start },
       replacement: multiline
-        ? `${property},\n${indentationAt(context.sourceIndex, firstRange.start)}`
+        ? `${properties.join(`,\n${indentationAt(context.sourceIndex, firstRange.start)}`)},\n${indentationAt(context.sourceIndex, firstRange.start)}`
         : `${property}, `,
     };
   }
@@ -339,7 +511,8 @@ function insertionPatch<RawNode>(
   return {
     range: tailRange,
     replacement:
-      `,\n${memberIndent}${property}${hadTrailingComma ? "," : ""}` + `\n${closingIndent}`,
+      `,\n${memberIndent}${properties.join(`,\n${memberIndent}`)}${hadTrailingComma ? "," : ""}` +
+      `\n${closingIndent}`,
   };
 }
 

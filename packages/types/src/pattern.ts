@@ -6,6 +6,7 @@ export type PatternKind =
   | "stmt"
   | "decl"
   | "objectExpr"
+  | "objectProperty"
   | "arrayExpr"
   | "jsx"
   | "jsxElement"

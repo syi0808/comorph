@@ -6,6 +6,8 @@ import type {
   NodeCapture,
   NodeInput,
   ObjectLikeCapture,
+  ObjectPropertyCapture,
+  PropertyEditResult,
   SourceFile,
   Span,
 } from "@comorph/types";
@@ -19,6 +21,7 @@ import {
   type PathFailureKind,
   type PathOrigin,
   type TakenValue,
+  type ValueResult,
 } from "./object-result.js";
 import { resolveObjectPath } from "./object-resolver.js";
 
@@ -45,6 +48,18 @@ export type PathRemoveResult = { kind: "ok" } | { kind: "missing" } | { kind: "u
 
 export type PathHasResult = { kind: "yes" } | { kind: "no" } | { kind: "unknown" };
 
+export interface ObjectEntry {
+  readonly key: string;
+  readonly value: ExpressionCapture;
+  readonly property: ObjectPropertyCapture;
+}
+
+export type ObjectEntriesResult =
+  | ValueResult<readonly ObjectEntry[], "value">
+  | import("./object-result.js").PathFailure;
+
+export type ObjectRenameResult = ValueResult<void, "ok"> | import("./object-result.js").PathFailure;
+
 export interface ObjectEditor {
   get(path: ObjectPathInput): PathTakeResult;
   take(path: ObjectPathInput): PathTakeResult;
@@ -54,6 +69,8 @@ export interface ObjectEditor {
   move(from: ObjectPathInput, to: ObjectPathInput): PathTakeResult;
   movePaths(paths: Readonly<Record<string, ObjectPathInput>>): void;
   has(path: ObjectPathInput): PathHasResult;
+  rename(path: ObjectPathInput, newKey: string): ObjectRenameResult;
+  entries(path?: ObjectPathInput): ObjectEntriesResult;
   raw(): unknown;
 }
 
@@ -87,8 +104,14 @@ export class ObjectEditorImpl implements ObjectEditor {
     if (root.kind === "failure") return unsupportedSetResult(path);
 
     const segments = parseObjectPath(path);
+    const pathText = stringifyObjectPath(path);
+    const pending = this.pendingCommand(pathText);
     const existing = resolveObjectPath(runtime.adapter, root.node, segments);
-    if (existing.kind === "found" && options.overwrite !== true) {
+    if (
+      (pending?.kind === "object.set-property" ||
+        (existing.kind === "found" && !this.isPendingRemoved(pathText))) &&
+      options.overwrite !== true
+    ) {
       return targetExistsResult(path);
     }
     if (
@@ -113,7 +136,7 @@ export class ObjectEditorImpl implements ObjectEditor {
 
     getCurrentEditSession().addCommand({
       kind: "object.set-property",
-      path: stringifyObjectPath(path),
+      path: pathText,
       value,
       target: this.input,
       insert: options.insert ?? "preserve-order",
@@ -124,6 +147,15 @@ export class ObjectEditorImpl implements ObjectEditor {
   }
 
   remove(path: ObjectPathInput): PathRemoveResult {
+    const pathText = stringifyObjectPath(path);
+    const session = getCurrentEditSession();
+    const pending = this.pendingCommand(pathText);
+    if (pending?.kind === "object.set-property") {
+      const index = session.commands.lastIndexOf(pending);
+      if (index >= 0) session.commands.splice(index, 1);
+      return { kind: "ok" };
+    }
+    if (this.isPendingRemoved(pathText)) return { kind: "missing" };
     const runtime = getCaptureRuntime<unknown>(this.input);
     if (runtime === undefined) return { kind: "unsupported" };
     const root = this.resolveRoot(runtime);
@@ -136,7 +168,7 @@ export class ObjectEditorImpl implements ObjectEditor {
     }
     getCurrentEditSession().addCommand({
       kind: "object.remove-property",
-      path: stringifyObjectPath(path),
+      path: pathText,
       target: this.input,
       trace: result.trace,
     });
@@ -162,12 +194,96 @@ export class ObjectEditorImpl implements ObjectEditor {
     return { kind: "unknown" };
   }
 
+  rename(path: ObjectPathInput, newKey: string): ObjectRenameResult {
+    assertPropertyKey(newKey);
+    const pathText = stringifyObjectPath(path);
+    const runtime = getCaptureRuntime<unknown>(this.input);
+    if (runtime === undefined) return createPathFailure("unsupported", pathText);
+    const root = this.resolveRoot(runtime);
+    if (root.kind === "failure") return createPathFailure(root.failure, pathText);
+    const result = resolveObjectPath(runtime.adapter, root.node, parseObjectPath(path));
+    if (result.kind === "failure") return createPathFailure(result.failure, pathText);
+    const segment = result.trace.segments.at(-1);
+    if (segment === undefined) return createPathFailure("unsupported", pathText);
+    const member = runtime.adapter
+      .objectMembers(segment.object)
+      .find((candidate) => candidate.node === segment.property);
+    if (member?.kind !== "property") return createPathFailure("unsupported", pathText);
+    const keySpan = runtime.adapter.span(member.key);
+    const propertySpan = runtime.adapter.span(member.node);
+    if (keySpan === undefined || propertySpan === undefined) {
+      return createPathFailure("unsupported", pathText);
+    }
+    if (member.shorthand) {
+      getCurrentEditSession().addCommand({
+        kind: "source.replace",
+        range: runtime.sourceIndex.toPatchRange(propertySpan),
+        replacement: `${formatKeyLike(newKey, "")}: ${runtime.sourceIndex.text(
+          runtime.sourceIndex.toPatchRange(keySpan),
+        )}`,
+      });
+    } else {
+      const range = runtime.sourceIndex.toPatchRange(keySpan);
+      getCurrentEditSession().addCommand({
+        kind: "source.replace",
+        range,
+        replacement: formatKeyLike(newKey, runtime.sourceIndex.text(range)),
+      });
+    }
+    return successfulResult("ok", undefined);
+  }
+
+  entries(path?: ObjectPathInput): ObjectEntriesResult {
+    const pathText = path === undefined ? "" : stringifyObjectPath(path);
+    const runtime = getCaptureRuntime<unknown>(this.input);
+    if (runtime === undefined) return createPathFailure("unsupported", pathText);
+    const root = this.resolveRoot(runtime);
+    if (root.kind === "failure") return createPathFailure(root.failure, pathText);
+    let node = root.node;
+    if (path !== undefined) {
+      const result = resolveObjectPath(runtime.adapter, root.node, parseObjectPath(path));
+      if (result.kind === "failure") return createPathFailure(result.failure, pathText);
+      node = result.value;
+    }
+    if (!runtime.adapter.isObjectExpression(node)) {
+      return createPathFailure("unsupported", pathText);
+    }
+    const entries: ObjectEntry[] = [];
+    for (const member of runtime.adapter.objectMembers(node)) {
+      if (member.kind === "spread") return createPathFailure("from-spread", pathText);
+      const key = staticPropertyKey(runtime, member.key, member.computed);
+      if (key === undefined) return createPathFailure("dynamic", pathText);
+      entries.push({
+        key,
+        value: new ResolvedExpressionCapture(member.value, this.input.file, runtime),
+        property: new ResolvedObjectPropertyCapture(member.node, this.input.file, runtime),
+      });
+    }
+    return successfulResult("value", entries);
+  }
+
   raw(): unknown {
     return this.input.raw();
   }
 
   private resolvePath(path: ObjectPathInput, take: boolean): PathTakeResult {
     const pathText = stringifyObjectPath(path);
+    const pending = this.pendingCommand(pathText);
+    if (pending?.kind === "object.set-property") {
+      const expression = expressionForAssignable(pending.value as AssignableValue, this.input);
+      if (take) {
+        const commands = getCurrentEditSession().commands;
+        const index = commands.lastIndexOf(pending);
+        if (index >= 0) commands.splice(index, 1);
+      }
+      return createTakenValue({
+        expression,
+        origin: { kind: "direct-property" },
+      });
+    }
+    if (this.isPendingRemoved(pathText)) {
+      return createPathFailure("missing", pathText);
+    }
     const runtime = getCaptureRuntime<unknown>(this.input);
     if (runtime === undefined) return createPathFailure("unsupported", pathText);
     const root = this.resolveRoot(runtime);
@@ -200,6 +316,35 @@ export class ObjectEditorImpl implements ObjectEditor {
       expression,
       origin: root.origin ?? result.origin,
     });
+  }
+
+  private pendingCommand(path: string) {
+    return [...getCurrentEditSession().commands]
+      .reverse()
+      .find(
+        (command) =>
+          (command.kind === "object.set-property" || command.kind === "object.remove-property") &&
+          command.target === this.input &&
+          command.path === path,
+      );
+  }
+
+  private isPendingRemoved(path: string): boolean {
+    const commands = getCurrentEditSession().commands;
+    for (let index = commands.length - 1; index >= 0; index -= 1) {
+      const command = commands[index];
+      if (
+        command !== undefined &&
+        (command.kind === "object.set-property" || command.kind === "object.remove-property") &&
+        command.target === this.input
+      ) {
+        if (command.path === path) return command.kind === "object.remove-property";
+        if (command.kind === "object.remove-property" && path.startsWith(`${command.path}.`)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private resolveRoot(
@@ -405,6 +550,122 @@ class ResolvedExpressionCapture implements ExpressionCapture, RuntimeCaptureCarr
   }
 }
 
+class PendingExpressionCapture implements ExpressionCapture {
+  readonly node = undefined;
+  readonly nodeInputBrand = "template" as const;
+
+  constructor(
+    readonly file: SourceFile,
+    readonly source: string,
+  ) {}
+
+  raw(): undefined {
+    return undefined;
+  }
+  kind(): string {
+    return "PendingExpression";
+  }
+  language(): string {
+    return /\.(?:mts|cts|ts|tsx)$/.test(this.file.path) ? "typescript" : "javascript";
+  }
+  expression(): undefined {
+    return undefined;
+  }
+  span(): undefined {
+    return undefined;
+  }
+  text(): string {
+    return this.source;
+  }
+  parent(): undefined {
+    return undefined;
+  }
+  ancestors(): NodeCapture[] {
+    return [];
+  }
+  children(): NodeCapture[] {
+    return [];
+  }
+  is(kind: string): boolean {
+    return kind === "PendingExpression";
+  }
+  as<T extends NodeCapture>(kind: string): T | undefined {
+    return this.is(kind) ? (this as unknown as T) : undefined;
+  }
+  replaceWith(): void {
+    throw new TypeError("A pending expression cannot be edited directly.");
+  }
+  remove(): void {
+    throw new TypeError("A pending expression cannot be edited directly.");
+  }
+  before(): void {
+    throw new TypeError("A pending expression cannot be edited directly.");
+  }
+  after(): void {
+    throw new TypeError("A pending expression cannot be edited directly.");
+  }
+  structurallyEquals(other: ExpressionCapture): boolean {
+    return this.text() === other.text();
+  }
+}
+
+class ResolvedObjectPropertyCapture
+  extends ResolvedExpressionCapture
+  implements ObjectPropertyCapture
+{
+  readonly objectPropertyBrand = true as const;
+
+  key(): string | undefined {
+    const runtime = this[captureRuntime];
+    const key = runtime.adapter.propertyKey(this.node);
+    return key === undefined
+      ? undefined
+      : staticPropertyKey(runtime, key, runtime.adapter.propertyComputed(this.node));
+  }
+
+  value(): ExpressionCapture {
+    const runtime = this[captureRuntime];
+    const value = runtime.adapter.propertyValue(this.node);
+    if (value === undefined) throw new TypeError("The node is not an object property.");
+    return new ResolvedExpressionCapture(value, this.file, runtime);
+  }
+
+  rename(newKey: string): PropertyEditResult {
+    const parent = this.parentObject();
+    const key = this.key();
+    if (key === undefined) return reviewProperty("Computed object property keys are not safe.");
+    const result = object(parent).rename([key], newKey);
+    if (result.kind !== "ok") result.review();
+    return propertyResult();
+  }
+
+  setValue(value: NodeInput): PropertyEditResult {
+    if (this.key() === undefined)
+      return reviewProperty("Computed object property keys are not safe.");
+    this.value().replaceWith(value);
+    return propertyResult();
+  }
+
+  override remove(): PropertyEditResult {
+    const key = this.key();
+    if (key === undefined) return reviewProperty("Computed object property keys are not safe.");
+    const result = object(this.parentObject()).remove([key]);
+    if (result.kind !== "ok") {
+      return reviewProperty("Object property could not be removed safely.");
+    }
+    return propertyResult();
+  }
+
+  parentObject(): ObjectLikeCapture {
+    const runtime = this[captureRuntime];
+    const parent = runtime.parentMap?.parentOf(this.node);
+    if (parent === undefined || !runtime.adapter.isObjectExpression(parent)) {
+      throw new TypeError("Object property has no parent object.");
+    }
+    return new ResolvedExpressionCapture(parent, this.file, runtime);
+  }
+}
+
 function targetExistsResult(path: ObjectPathInput): PathSetResult {
   return {
     kind: "target-exists",
@@ -440,6 +701,72 @@ function diagnostic(code: Diagnostic["code"], message: string): Diagnostic {
     message,
     confidence: "needs-review",
   };
+}
+
+function successfulResult<T, Kind extends string>(kind: Kind, value: T): ValueResult<T, Kind> {
+  return {
+    kind,
+    valueOrSkip: () => value,
+    valueOrReview: () => value,
+    valueOrFail: () => value,
+  };
+}
+
+function propertyResult(): PropertyEditResult {
+  return {
+    kind: "ok",
+    valueOrSkip() {},
+    valueOrReview() {},
+    valueOrFail() {},
+  };
+}
+
+function reviewProperty(message: string): never {
+  throw new ReviewEditSignal(diagnostic("object.unsupported-property", message));
+}
+
+function assertPropertyKey(value: string): void {
+  if (value.length === 0) throw new TypeError("Object property keys cannot be empty.");
+}
+
+function formatKeyLike(key: string, original: string): string {
+  if (original.startsWith("'")) return `'${key.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+  if (original.startsWith('"')) return JSON.stringify(key);
+  return /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(key)
+    ? key
+    : JSON.stringify(key);
+}
+
+function staticPropertyKey(
+  runtime: RuntimeCaptureCarrier<unknown>[typeof captureRuntime],
+  keyNode: unknown,
+  computed: boolean,
+): string | undefined {
+  if (runtime.adapter.isIdentifier(keyNode) && !computed) {
+    return runtime.adapter.identifierName(keyNode);
+  }
+  return runtime.adapter.stringLiteralValue(keyNode);
+}
+
+function expressionForAssignable(
+  value: AssignableValue,
+  fallback: ObjectLikeCapture | ExpressionCapture | NodeCapture,
+): ExpressionCapture {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "value" &&
+    "value" in value
+  ) {
+    return (value as TakenValue).value();
+  }
+  if (typeof value === "object" && value !== null && "expression" in value) {
+    return value as ExpressionCapture;
+  }
+  const source =
+    value === null ? "null" : typeof value === "string" ? JSON.stringify(value) : String(value);
+  return new PendingExpressionCapture(fallback.file, source);
 }
 
 export function object(

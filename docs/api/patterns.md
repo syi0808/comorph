@@ -8,6 +8,7 @@ expr`left + ${capture("right")}`;
 stmt`return ${capture("value")};`;
 decl`const ${capture.identifier("name")} = ${capture("value")};`;
 objectExpr`{ value: ${capture("value")} }`;
+objectProperty`value: ${capture("value")}`;
 arrayExpr`[${capture.elements("items")}]`;
 jsx`<View ${capture.props("props")} />`;
 jsx.element`<${capture.jsxTag("tag")} ${capture.props("props")}>`;
@@ -18,6 +19,7 @@ exportDecl`export { ${capture.exports("exports")} }`;
 Each tag returns a `Pattern` when its interpolations are capture descriptors, and a `TemplateNode` when they are `NodeInput` values.
 
 `jsx.element` matches the opening shape of both self-closing and child-bearing elements.
+`objectProperty` matches non-spread object properties and adds an automatic `property` capture.
 
 ## `capture`
 
@@ -79,7 +81,11 @@ Strings become JSON string literals. Numbers must be finite.
 ## `objectValue`
 
 ```ts
-function objectValue(properties: Readonly<Record<string, NodeInput>>): TemplateNode;
+function objectValue(
+  properties: Readonly<Record<string, NodeInput>> | readonly ObjectValueEntry[],
+): TemplateNode;
+function property(key: string, value: NodeInput): ObjectPropertyBuilder;
+function spread(value: NodeInput): ObjectSpreadBuilder;
 ```
 
 Creates an object expression.
@@ -89,7 +95,12 @@ objectValue({
   name: "audit",
   options: optionsCapture,
 });
+
+objectValue([property("browser", browserCapture), spread(providerOptionsCapture)]);
 ```
+
+The record form is concise for ordinary objects. The ordered form preserves explicit property and
+spread order.
 
 ## `arrayValue`
 

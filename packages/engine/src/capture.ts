@@ -19,7 +19,9 @@ import type {
   NodeInput,
   NodeListCapture,
   ObjectLikeCapture,
+  ObjectPropertyCapture,
   OptionalCapture,
+  PropertyEditResult,
   ReplaceImportInput,
   ReferenceCapture,
   SourceFile,
@@ -208,7 +210,7 @@ export class RuntimeNodeCapture<RawNode>
     return undefined;
   }
 
-  value(): string | number | boolean | null {
+  value(): unknown {
     const value = this[captureRuntime].adapter.literalValue(this.node);
     if (value === undefined) {
       throw new TypeError("The node is not a supported literal.");
@@ -530,6 +532,114 @@ export class RuntimeExpressionCapture<RawNode>
   }
 }
 
+export class RuntimeObjectPropertyCapture<RawNode>
+  extends RuntimeNodeCapture<RawNode>
+  implements ObjectPropertyCapture<RawNode>
+{
+  readonly objectPropertyBrand = true as const;
+
+  key(): string | undefined {
+    const adapter = this[captureRuntime].adapter;
+    if (!adapter.isProperty(this.node) || adapter.propertyComputed(this.node)) return undefined;
+    const key = adapter.propertyKey(this.node);
+    if (key === undefined) return undefined;
+    return adapter.identifierName(key) ?? adapter.stringLiteralValue(key);
+  }
+
+  override value(): RuntimeExpressionCapture<RawNode> {
+    const runtime = this[captureRuntime];
+    const value = runtime.adapter.propertyValue(this.node);
+    if (value === undefined) throw new TypeError("The captured node is not an object property.");
+    return new RuntimeExpressionCapture(value, this.file, runtime);
+  }
+
+  override rename(newKey: string): PropertyEditResult {
+    const runtime = this[captureRuntime];
+    this.assertStaticKey();
+    const keyNode = runtime.adapter.propertyKey(this.node);
+    const span = keyNode === undefined ? undefined : runtime.adapter.span(keyNode);
+    if (span === undefined) throw new TypeError("Object property key has no source range.");
+    const range = runtime.sourceIndex.toPatchRange(span);
+    const original = runtime.sourceIndex.text(range);
+    const replacement = formatPropertyKeyLike(newKey, original);
+    if (runtime.adapter.propertyShorthand(this.node)) {
+      getCurrentEditSession().addCommand({
+        kind: "source.replace",
+        range: runtime.sourceIndex.toPatchRange(
+          runtime.adapter.span(this.node) ??
+            (() => {
+              throw new TypeError("Object property has no source range.");
+            })(),
+        ),
+        replacement: `${replacement}: ${original}`,
+      });
+      return propertyEditResult();
+    }
+    getCurrentEditSession().addCommand({
+      kind: "source.replace",
+      range,
+      replacement,
+    });
+    return propertyEditResult();
+  }
+
+  setValue(value: NodeInput): PropertyEditResult {
+    this.assertStaticKey();
+    this.value().replaceWith(value);
+    return propertyEditResult();
+  }
+
+  override remove(): PropertyEditResult {
+    const runtime = this[captureRuntime];
+    this.assertStaticKey();
+    const parent = runtime.parentMap?.parentOf(this.node);
+    if (parent === undefined || !runtime.adapter.isObjectExpression(parent)) {
+      throw new TypeError("Object property has no parent object.");
+    }
+    const members = runtime.adapter.objectMembers(parent);
+    const index = members.findIndex((member) => member.node === this.node);
+    const ownSpan = runtime.adapter.span(this.node);
+    if (index < 0 || ownSpan === undefined)
+      throw new TypeError("Object property has no source range.");
+    const own = runtime.sourceIndex.toPatchRange(ownSpan);
+    const next = members[index + 1];
+    const previous = members[index - 1];
+    let range = own;
+    if (next !== undefined) {
+      const span = runtime.adapter.span(next.node);
+      if (span !== undefined) {
+        range = { start: own.start, end: runtime.sourceIndex.toPatchRange(span).start };
+      }
+    } else if (previous !== undefined) {
+      const span = runtime.adapter.span(previous.node);
+      if (span !== undefined) {
+        range = { start: runtime.sourceIndex.toPatchRange(span).end, end: own.end };
+      }
+    }
+    getCurrentEditSession().addCommand({ kind: "source.replace", range, replacement: "" });
+    return propertyEditResult();
+  }
+
+  parentObject(): ObjectLikeCapture<RawNode> {
+    const runtime = this[captureRuntime];
+    const parent = runtime.parentMap?.parentOf(this.node);
+    if (parent === undefined || !runtime.adapter.isObjectExpression(parent)) {
+      throw new TypeError("Object property has no parent object.");
+    }
+    return new RuntimeExpressionCapture(parent, this.file, runtime);
+  }
+
+  private assertStaticKey(): void {
+    if (this.key() !== undefined) return;
+    throw new ReviewEditSignal({
+      code: "object.computed-property",
+      severity: "review",
+      message: "Computed object properties cannot be edited safely.",
+      confidence: "needs-review",
+    });
+  }
+}
+
 export class RuntimeReferenceCapture<RawNode>
   extends RuntimeNodeCapture<RawNode>
   implements ReferenceCapture<RawNode>
@@ -701,10 +811,27 @@ function template(source: string): import("@comorph/types").TemplateNode {
   return { source, nodeInputBrand: "template" };
 }
 
+function propertyEditResult(): PropertyEditResult {
+  return {
+    kind: "ok",
+    valueOrSkip() {},
+    valueOrReview() {},
+    valueOrFail() {},
+  };
+}
+
 function assertIdentifier(name: string): void {
   if (!/^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(name)) {
     throw new TypeError(`Invalid JavaScript identifier: ${name}`);
   }
+}
+
+function formatPropertyKeyLike(key: string, original: string): string {
+  if (original.startsWith("'")) return `'${key.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+  if (original.startsWith('"')) return JSON.stringify(key);
+  return /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(key)
+    ? key
+    : JSON.stringify(key);
 }
 
 function nodeInputSource(value: NodeInput): string {

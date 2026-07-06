@@ -2,6 +2,7 @@ import type {
   Capture,
   CaptureMap,
   NodeInput,
+  ObjectPropertyCapture,
   Pattern,
   PatternKind,
   PatternPart,
@@ -192,6 +193,21 @@ export function objectExpr(
   ...parts: readonly (PatternPart | NodeInput)[]
 ): Pattern | import("@comorph/types").TemplateNode {
   return tagged("objectExpr", strings, parts);
+}
+
+export function objectProperty<Parts extends readonly PatternPart[]>(
+  strings: TemplateStringsArray,
+  ...parts: Parts
+): Pattern<InferCaptures<Parts> & { property: ObjectPropertyCapture }>;
+export function objectProperty(
+  strings: TemplateStringsArray,
+  ...parts: readonly NodeInput[]
+): import("@comorph/types").TemplateNode;
+export function objectProperty(
+  strings: TemplateStringsArray,
+  ...parts: readonly (PatternPart | NodeInput)[]
+): Pattern | import("@comorph/types").TemplateNode {
+  return tagged("objectProperty", strings, parts);
 }
 
 export function arrayExpr<Parts extends readonly PatternPart[]>(

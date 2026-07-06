@@ -97,6 +97,23 @@ export interface ObjectLikeCapture<RawNode = unknown> extends ExpressionCapture<
   readonly objectLikeBrand: true;
 }
 
+export interface ObjectPropertyCapture<RawNode = unknown> extends NodeCapture<RawNode> {
+  readonly objectPropertyBrand: true;
+  key(): string | undefined;
+  value(): ExpressionCapture<RawNode>;
+  rename(newKey: string): PropertyEditResult;
+  setValue(value: NodeInput): PropertyEditResult;
+  remove(): PropertyEditResult;
+  parentObject(): ObjectLikeCapture<RawNode>;
+}
+
+export interface PropertyEditResult {
+  readonly kind: "ok";
+  valueOrSkip(message?: string): void;
+  valueOrReview(message?: string): void;
+  valueOrFail(message?: string): void;
+}
+
 export interface StatementCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly statementBrand: true;
 }

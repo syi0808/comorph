@@ -19,8 +19,11 @@ import {
   literal,
   object,
   objectExpr,
+  objectProperty,
   objectValue,
   policy,
+  property,
+  spread,
   stmt,
 } from "comorph";
 import type {
@@ -35,6 +38,7 @@ import type {
   MemberNode,
   NodeCapture,
   NodeListCapture,
+  ObjectPropertyCapture,
   ReferenceCapture,
   SourceQueryRoot,
   SymbolContext,
@@ -54,6 +58,7 @@ export const referencePatterns = [
   jsx`<View ${capture.props("props")} />`,
   importDecl`import { ${capture.imports("imports")} } from "pkg"`,
   exportDecl`export { ${capture.exports("exports")} }`,
+  objectProperty`value: ${capture("propertyValue")}`,
   call`optional(${capture.optional("optional", capture.literal("inner"))})`,
   call`many(${capture.many("many", capture.identifier("item"))})`,
   call`fn(${capture.args("args")})`,
@@ -71,6 +76,7 @@ export const referenceValues = [
   identifier("value"),
   literal("text"),
   objectValue({ enabled: true }),
+  objectValue([property("enabled", true), spread(identifier("options"))]),
   arrayValue([1, false]),
   callValue("factory", [null]),
   expr`factory()`,
@@ -84,6 +90,7 @@ export function referenceNodeApi(
   list: NodeListCapture,
   argsCapture: ArgumentListCapture,
   propsCapture: JsxPropsCapture,
+  propertyCapture: ObjectPropertyCapture,
 ): void {
   void node.kind();
   void node.language();
@@ -113,6 +120,7 @@ export function referenceNodeApi(
   elements.set(0, literal(1));
   elements.append(literal(2));
   elements.remove(1);
+  elements.replaceAll(elements.items);
 
   const props = jsxProps(propsCapture);
   void props.get("tone");
@@ -147,11 +155,23 @@ export function referenceNodeApi(
   void editor.raw();
   editor.move("before", "after");
   editor.movePaths({ before: "after" });
+  editor.rename("before", "after");
+  void editor.entries();
 
   const manager = imports();
   manager.addDefault("runtime", "pkg");
   manager.addNamed("named", "pkg");
   manager.removeNamed("old", "pkg");
+  manager.moveNamed({ imported: "old", from: "pkg", to: "next-pkg" });
+  manager.renameNamed({ imported: "old", source: "pkg", newImported: "next" });
+  manager.changeSource({ from: "pkg", to: "next-pkg" });
+
+  void propertyCapture.key();
+  void propertyCapture.value();
+  propertyCapture.rename("renamed");
+  propertyCapture.setValue(true);
+  propertyCapture.remove();
+  void propertyCapture.parentObject();
 
   node.before(stmt`before();`);
   node.after(stmt`after();`);

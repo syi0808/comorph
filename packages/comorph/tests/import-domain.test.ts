@@ -156,4 +156,47 @@ describe("import domain", () => {
       ]
     `);
   });
+
+  it("moves, renames, and changes sources for named imports", async () => {
+    const transform = codemod("modernize-imports", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const manager = imports();
+          manager.moveNamed({
+            imported: "WorkspaceSpec",
+            from: "vitest",
+            to: "vitest/node",
+            newImported: "TestSpecification",
+            typeOnly: true,
+          });
+          manager.renameNamed({
+            imported: "legacy",
+            source: "helpers",
+            newImported: "modern",
+          });
+          manager.changeSource({ from: "@old/pkg", to: "@new/pkg" });
+        });
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import type { WorkspaceSpec } from "vitest";\n' +
+            'import { legacy as local } from "helpers";\n' +
+            'import value from "@old/pkg";\n',
+        },
+      ],
+    });
+    expect(result.files[0]?.output).toBe(
+      'import { type TestSpecification } from "vitest/node";\n' +
+        "\n" +
+        'import { modern as local } from "helpers";\n' +
+        'import value from "@new/pkg";\n',
+    );
+  });
 });

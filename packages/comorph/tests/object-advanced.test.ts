@@ -220,4 +220,107 @@ describe("advanced ObjectEditor behavior", () => {
     });
     expect(states).toEqual(["multiple-consumers"]);
   });
+
+  it("composes take and set within the same nested object", async () => {
+    const result = await editObject(
+      "configure({ test: { deps: { optimizer: { web: { enabled: true } } } } });\n",
+      (editor) => {
+        const value = editor.take("test.deps.optimizer.web").valueOrSkip();
+        editor.set("test.deps.optimizer.client", value);
+      },
+    );
+    expect(result.files[0]?.output).toBe(
+      "configure({ test: { deps: { optimizer: { client: { enabled: true } } } } });\n",
+    );
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("renames keys in place while preserving comments, quote style, and shorthand values", async () => {
+    const quoted = await editObject(
+      `configure({ 'web': /* keep */ createClient() });\n`,
+      (editor) => editor.rename("web", "client").valueOrFail(),
+    );
+    expect(quoted.files[0]?.output).toBe(`configure({ 'client': /* keep */ createClient() });\n`);
+
+    const shorthand = await editObject("configure({ web });\n", (editor) =>
+      editor.rename("web", "client").valueOrFail(),
+    );
+    expect(shorthand.files[0]?.output).toBe("configure({ client: web });\n");
+  });
+
+  it("enumerates object entries with value and property captures", async () => {
+    const observed: string[] = [];
+    const result = await editObject(
+      "configure({ source: { first: 1, second: value } });\n",
+      (editor) => {
+        for (const entry of editor.entries("source").valueOrFail()) {
+          observed.push(`${entry.key}:${entry.value.text()}:${entry.property.key()}`);
+          if (entry.key === "second") entry.property.rename("renamed");
+        }
+      },
+    );
+    expect(observed).toEqual(["first:1:first", "second:value:second"]);
+    expect(result.files[0]?.output).toBe("configure({ source: { first: 1, renamed: value } });\n");
+  });
+
+  it("exposes pending set/remove state to reads and moves", async () => {
+    const states: string[] = [];
+    const result = await editObject("configure({ retained: true });\n", (editor) => {
+      editor.set("temporary", 1);
+      states.push(editor.get("temporary").valueOrFail().value().text());
+      states.push(editor.has("temporary").kind);
+      const value = editor.take("temporary").valueOrFail();
+      states.push(editor.has("temporary").kind);
+      editor.set("final", value);
+    });
+    expect(states).toEqual(["1", "yes", "no"]);
+    expect(result.files[0]?.output).toBe("configure({ retained: true, final: 1 });\n");
+  });
+
+  it("merges repeated entry-driven insertions into one safe object edit", async () => {
+    const result = await editObject(
+      "configure({ source: { first: 1, second: 2 }, target: { retained: true } });\n",
+      (editor) => {
+        for (const entry of editor.entries("source").valueOrFail()) {
+          editor.set(`target.${entry.key}`, entry.value);
+        }
+        editor.remove("source");
+      },
+    );
+    expect(result.files[0]?.output).toBe(
+      "configure({ target: { retained: true, first: 1, second: 2 } });\n",
+    );
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("merges adjacent removals instead of producing delimiter overlap", async () => {
+    const result = await editObject(
+      "configure({ first: 1, second: 2, retained: 3 });\n",
+      (editor) => {
+        editor.remove("first");
+        editor.remove("second");
+      },
+    );
+    expect(result.files[0]?.output).toBe("configure({ retained: 3 });\n");
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("merges multiline removals while preserving trailing-comma style", async () => {
+    const result = await editObject(
+      `configure({
+  first: 1,
+  second: 2,
+  retained: 3,
+});
+`,
+      (editor) => {
+        editor.remove("first");
+        editor.remove("second");
+      },
+    );
+    expect(result.files[0]?.output).toBe(`configure({
+  retained: 3,
+});
+`);
+  });
 });

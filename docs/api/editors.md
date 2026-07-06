@@ -29,6 +29,8 @@ interface ObjectEditor {
   remove(path): PathRemoveResult;
   move(from, to): PathTakeResult;
   movePaths(paths: Readonly<Record<string, string | readonly string[]>>): void;
+  rename(path, newKey): ObjectRenameResult;
+  entries(path?): ObjectEntriesResult;
   has(path): { kind: "yes" | "no" | "unknown" };
   raw(): unknown;
 }
@@ -41,6 +43,14 @@ interface ObjectEditor {
 - `remove` returns `ok`, `missing`, or `unsupported`.
 - `move` takes a value and sets it at another path.
 - `movePaths` moves every map entry and skips the current transaction if a source path is unavailable.
+- `rename` changes only the final property key. It preserves position, comments, quote style,
+  shorthand value semantics, and the original value source.
+- `entries` returns static object entries as `{ key, value, property }`. Spreads and dynamic keys
+  produce an explicit path failure.
+
+Object commands in one edit transaction share pending state. Reads observe preceding `set`, `take`,
+and `remove` operations. The patch planner pairs moves and coalesces repeated insertions so composed
+object migrations do not produce overlapping source patches.
 
 String paths use `.` as the separator. Use an array for a property name that contains a period.
 
@@ -92,12 +102,62 @@ function imports(): ImportManager;
 
 interface ImportManager {
   addDefault(local: string, source: string): void;
-  addNamed(imported: string, source: string, local?: string): void;
-  removeNamed(imported: string, source: string): void;
+  addNamed(
+    imported: string,
+    source: string,
+    localOrOptions?:
+      | string
+      | {
+          local?: string;
+          typeOnly?: boolean;
+        },
+  ): void;
+  removeNamed(imported: string, source: string, options?: { typeOnly?: boolean }): void;
+  moveNamed(options: {
+    imported: string;
+    from: string;
+    to: string;
+    newImported?: string;
+    typeOnly?: boolean;
+  }): void;
+  renameNamed(options: { imported: string; source: string; newImported: string }): void;
+  changeSource(options: { from: string; to: string }): void;
 }
 ```
 
 Operations are idempotent when the exact binding already exists. A conflicting default import or a comment-sensitive import raises a review diagnostic. Type-only imports are preserved and are not treated as value imports.
+
+`renameNamed` changes the imported name while preserving its local binding. Reference renaming
+remains a separate symbol operation.
+
+## Object property capture
+
+`objectProperty` patterns add a `property: ObjectPropertyCapture` capture alongside explicit
+interpolated captures.
+
+```ts
+files
+  .jsLike()
+  .find(objectProperty`reporters: ${capture("value")}`)
+  .edit(({ property }) => {
+    property.rename("plugins");
+    property.setValue("modern");
+  });
+```
+
+```ts
+interface ObjectPropertyCapture {
+  key(): string | undefined;
+  value(): ExpressionCapture;
+  rename(newKey: string): PropertyEditResult;
+  setValue(value: NodeInput): PropertyEditResult;
+  remove(): PropertyEditResult;
+  parentObject(): ObjectLikeCapture;
+}
+```
+
+Only static keys are edited safely. Computed keys raise a review diagnostic, and spread elements
+are not object-property matches.
 
 ## `jsxProps`
 
@@ -174,13 +234,18 @@ interface ArgumentListCapture extends NodeListCapture<ExpressionCapture> {
 function arrayElements(input: NodeCapture | NodeListCapture): ArrayElementsEditor;
 
 interface ArrayElementsEditor {
+  readonly items: readonly NodeCapture[];
   get(index: number): NodeCapture | undefined;
   take(index: number): NodeCapture | undefined;
   set(index: number, value: NodeInput): void;
   append(value: NodeInput): void;
   remove(index: number): void;
+  replaceAll(values: readonly NodeInput[]): void;
 }
 ```
+
+`replaceAll` emits one replacement for the complete element list, avoiding overlap between
+index-level edits.
 
 ## `func`
 

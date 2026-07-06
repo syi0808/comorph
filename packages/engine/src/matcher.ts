@@ -24,6 +24,7 @@ import {
   RuntimeNodeCapture,
   RuntimeNodeListCapture,
   RuntimeOptionalCapture,
+  RuntimeObjectPropertyCapture,
   RuntimeReferenceCapture,
 } from "./capture.js";
 import type { ParserAdapter } from "./runtime-context.js";
@@ -79,6 +80,13 @@ export function findMatches<RawNode>(
         positionHint: "unknown",
       })
     ) {
+      if (pattern.patternKind === "objectProperty") {
+        captures.property = new RuntimeObjectPropertyCapture(node, file, {
+          adapter: parser.ast,
+          sourceIndex,
+          parentMap,
+        });
+      }
       results.push({
         captures,
         symbols: createSymbolContext(symbolReferences),
@@ -508,9 +516,12 @@ function patternParseSource(pattern: Pattern): string {
     return `const ${pattern.source.trim()} = 0;`;
   }
   return pattern.patternKind === "objectExpr" ||
+    pattern.patternKind === "objectProperty" ||
     pattern.patternKind === "arrayExpr" ||
     pattern.patternKind === "expr"
-    ? `(${pattern.source})`
+    ? pattern.patternKind === "objectProperty"
+      ? `({ ${pattern.source} })`
+      : `(${pattern.source})`
     : pattern.source;
 }
 
@@ -539,6 +550,7 @@ function candidateKind<RawNode>(
 ): boolean {
   if (kind === "call") return adapter.isCallExpression(node);
   if (kind === "objectExpr") return adapter.isObjectExpression(node);
+  if (kind === "objectProperty") return adapter.isProperty(node);
   if (kind === "arrayExpr") return adapter.kind(node) === "ArrayExpression";
   if (kind === "jsx" || kind === "jsxElement") {
     return adapter.kind(node) === "JSXElement" || adapter.kind(node) === "JSXFragment";

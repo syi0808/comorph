@@ -9,11 +9,13 @@ interface ListCarrier {
 }
 
 export interface ArrayElementsEditor {
+  readonly items: readonly NodeCapture[];
   get(index: number): NodeCapture | undefined;
   take(index: number): NodeCapture | undefined;
   set(index: number, value: NodeInput): void;
   append(value: NodeInput): void;
   remove(index: number): void;
+  replaceAll(values: readonly NodeInput[]): void;
 }
 
 export function arrayElements(input: NodeCapture | NodeListCapture): ArrayElementsEditor {
@@ -26,6 +28,10 @@ class ArrayElementsEditorImpl implements ArrayElementsEditor {
   private readonly owner: unknown;
   private readonly nodes: readonly unknown[];
   private readonly captures: readonly NodeCapture[];
+
+  get items(): readonly NodeCapture[] {
+    return this.captures;
+  }
 
   constructor(input: NodeCapture | (NodeListCapture & ListCarrier)) {
     const runtime = getCaptureRuntime(input);
@@ -97,6 +103,20 @@ class ArrayElementsEditorImpl implements ArrayElementsEditor {
       kind: "source.replace",
       range,
       replacement: "",
+    });
+  }
+
+  replaceAll(values: readonly NodeInput[]): void {
+    const range = nodeRange(this.adapter, this.sourceIndex, this.owner);
+    if (range === undefined) throw new TypeError("Array has no source range.");
+    const text = this.sourceIndex.text(range);
+    const open = text.indexOf("[");
+    const close = text.lastIndexOf("]");
+    if (open < 0 || close < open) throw new TypeError("Array has no editable element range.");
+    getCurrentEditSession().addCommand({
+      kind: "source.replace",
+      range: { start: range.start + open + 1, end: range.start + close },
+      replacement: values.map(nodeInputSource).join(", "),
     });
   }
 }

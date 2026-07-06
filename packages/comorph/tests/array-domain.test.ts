@@ -48,4 +48,37 @@ describe("array elements domain", () => {
     });
     expect(result.files[0]?.output).toBe("const a = [1]; const b = [1, 2];");
   });
+
+  it("replaces all elements in one semantic edit", async () => {
+    const transform = codemod("replace-array", ({ files }) => {
+      files
+        .ts()
+        .find(arrayExpr`[${capture.elements("elements")}]`)
+        .edit(({ elements }) => {
+          const editor = arrayElements(elements);
+          editor.replaceAll([...editor.items].reverse());
+        });
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source: "const values = [first(), second()];" }],
+    });
+    expect(result.files[0]?.output).toBe("const values = [second(), first()];");
+  });
+
+  it("replaces an element list with an empty list", async () => {
+    const transform = codemod("clear-array", ({ files }) => {
+      files
+        .ts()
+        .find(arrayExpr`[${capture.elements("elements")}]`)
+        .edit(({ elements }) => arrayElements(elements).replaceAll([]));
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source: "const values = [first(), second()];" }],
+    });
+    expect(result.files[0]?.output).toBe("const values = [];");
+  });
 });
