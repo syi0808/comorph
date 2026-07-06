@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="659" height="404" viewBox="0 0 659 404"><title id="title">Comorph symbol</title><desc id="desc">Comorph symbol with cleaned outer margins and normalized viewBox.</desc><defs>
+    <linearGradient id="accentGradient" x1="642" y1="2" x2="854" y2="318" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4257D9" />
+      <stop offset="1" stop-color="#7448D7" />
+    </linearGradient>
+  </defs>
+
+  <g id="frame" transform="translate(-228 24)"><g id="symbol">
+    <g id="left-brace" fill="none" stroke="#0B1535" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round">
+      <path d="M 359.5 1 H 330.5 C 308.5 1 297.5 18 297.5 53 V 110 C 297.5 136 285.5 151 261.5 159 C 285.5 167 297.5 184 297.5 210 V 267 C 297.5 300 308.5 317 330.5 317 H 359.5" />
+    </g>
+
+    <g id="left-graph" fill="none" stroke="#0B1535" stroke-linecap="round" stroke-linejoin="round">
+      <g id="left-graph-edges" stroke-width="16.75">
+        <path d="M 435.3 61.8 L 405.7 110.2" />
+        <path d="M 409.1 170.2 L 453.9 219.8" />
+        <path d="M 453.7 275.5 L 437.3 292.5" />
+      </g>
+      <g id="left-graph-nodes" stroke-width="16.75">
+        <circle cx="455.5" cy="30" r="28" />
+        <circle cx="385.5" cy="142" r="28" />
+        <circle cx="477.5" cy="248" r="28" />
+        <circle cx="413.5" cy="320" r="27" />
+      </g>
+    </g>
+
+    <g id="ellipsis" fill="#0B1535">
+      <circle cx="525" cy="160" r="9.5" />
+      <circle cx="557" cy="160" r="9.5" />
+      <circle cx="589" cy="160" r="9.5" />
+    </g>
+
+    <g id="right-graph" fill="none" stroke="url(#accentGradient)" stroke-linecap="butt" stroke-linejoin="miter">
+      <g id="right-graph-connectors" stroke-width="16" stroke-linecap="butt" stroke-linejoin="miter">
+        <path d="M 679.85 59.83 L 715.41 117.95" />
+        <path d="M 712.9 204.4 L 676.98 276.28" />
+      </g>
+      <rect x="642" y="2.41" width="59.22" height="58.31" stroke-width="17.69" />
+      <path d="M 719.8 114.75 L 764.2 161.03 L 719.23 205.46 L 676.24 161.01 Z" stroke-width="15.66" stroke-miterlimit="4" />
+      <circle cx="670.5" cy="301.9" r="34.03" stroke-width="16.4" />
+    </g>
+
+    <g id="right-brace" fill="none" stroke="url(#accentGradient)" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round">
+      <path d="M 754.5 1 H 784.5 C 806.5 1 816.5 18 816.5 53 V 110 C 816.5 136 829.5 151 853.5 159 C 829.5 167 816.5 184 816.5 210 V 267 C 816.5 300 806.5 317 784.5 317 H 754.5" />
+    </g>
+  </g>
+
+  </g></svg>
