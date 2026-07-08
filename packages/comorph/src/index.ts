@@ -3,15 +3,23 @@ export {
   type CodemodContext,
   type CodemodModule,
   type EditContext,
+  type FileEditApi,
   type FileSelector,
   type GlobInput,
   type GuardResult,
   type MatchedQuery,
   type NodeCollection,
   type NodeSelector,
+  type PickLocalNameOptions,
   type SourceQueryRoot,
   type WhereContext,
 } from "@comorph/core";
+export {
+  querySource,
+  type QuerySourceOptions,
+  type ReadonlyMatchedQuery,
+  type ReadonlyQueryRoot,
+} from "./query-source.js";
 export {
   imports,
   jsxProps,
@@ -24,6 +32,9 @@ export {
   type FunctionBodyEditor,
   type FunctionEditor,
   type FunctionParamsEditor,
+  type FindNamedImportOptions,
+  type ImportBindingHandle,
+  type ImportBindingResult,
   type ImportManager,
   type ChangeImportSourceOptions,
   type MoveNamedImportOptions,

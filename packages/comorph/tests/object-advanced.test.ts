@@ -1,4 +1,13 @@
-import { call, capture, codemod, createOxcParser, object, runTransform } from "comorph";
+import {
+  arrayValue,
+  call,
+  capture,
+  codemod,
+  createOxcParser,
+  literal,
+  object,
+  runTransform,
+} from "comorph";
 import type { ObjectEditor } from "@comorph/domain-js";
 import { describe, expect, it } from "vitest";
 
@@ -89,6 +98,36 @@ describe("advanced ObjectEditor behavior", () => {
     expect(result.files[0]?.output).toBe(
       'configure({ nested: { retained: 1, added: "value" } });\n',
     );
+  });
+
+  it("creates missing parent objects by default when setting nested paths", async () => {
+    const result = await editObject("configure({ test: { retained: true } });\n", (editor) =>
+      editor.set("test.server.deps.external", arrayValue([literal("react")])),
+    );
+    expect(result.files[0]?.output).toBe(
+      'configure({ test: { retained: true, server: { deps: { external: ["react"] } } } });\n',
+    );
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("merges multiple insertions under the same created parent object", async () => {
+    const result = await editObject("configure({ test: { retained: true } });\n", (editor) => {
+      editor.set("test.server.deps.external", true);
+      editor.set("test.server.deps.inline", false);
+    });
+    expect(result.files[0]?.output).toBe(
+      "configure({ test: { retained: true, server: { deps: { external: true, inline: false } } } });\n",
+    );
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("can disable parent creation for conservative nested sets", async () => {
+    const states: string[] = [];
+    const result = await editObject("configure({ test: { retained: true } });\n", (editor) => {
+      states.push(editor.trySet("test.server.deps.external", true, { createParents: false }).kind);
+    });
+    expect(states).toEqual(["unsupported"]);
+    expect(result.files[0]?.output).toBe("configure({ test: { retained: true } });\n");
   });
 
   it("overwrites an existing value only when explicitly requested", async () => {
@@ -261,6 +300,23 @@ describe("advanced ObjectEditor behavior", () => {
     );
     expect(observed).toEqual(["first:1:first", "second:value:second"]);
     expect(result.files[0]?.output).toBe("configure({ source: { first: 1, renamed: value } });\n");
+  });
+
+  it("takes object entries and removes the source object", async () => {
+    const observed: string[] = [];
+    const result = await editObject(
+      "configure({ source: { first: 1, second: value }, target: {} });\n",
+      (editor) => {
+        const entries = editor.takeEntries("source").valueOrFail();
+        for (const entry of entries) {
+          observed.push(`${entry.key}:${entry.value.text()}`);
+          editor.set(`target.${entry.key}`, entry.value);
+        }
+      },
+    );
+    expect(observed).toEqual(["first:1", "second:value"]);
+    expect(result.files[0]?.output).toBe("configure({ target: { first: 1, second: value } });\n");
+    expect(result.diagnostics).toEqual([]);
   });
 
   it("exposes pending set/remove state to reads and moves", async () => {

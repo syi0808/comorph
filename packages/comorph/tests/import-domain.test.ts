@@ -199,4 +199,110 @@ describe("import domain", () => {
         'import value from "@new/pkg";\n',
     );
   });
+
+  it("finds named import bindings, renames imported names, and updates references", async () => {
+    const transform = codemod("deprecated-type-import", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const binding = imports()
+            .findNamed("SpyInstance", "vitest", { typeOnly: true })
+            .valueOrFail();
+
+          expect(binding.imported()).toBe("SpyInstance");
+          expect(binding.local()).toBe("SpyInstance");
+          expect(binding.source()).toBe("vitest");
+          expect(binding.typeOnly()).toBe(true);
+
+          binding.renameImported("MockInstance").valueOrFail();
+          if (binding.local() === "SpyInstance") {
+            for (const reference of binding.references()) {
+              reference.replaceName("MockInstance");
+            }
+          }
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import type { SpyInstance } from "vitest";\n' +
+            "let spy: SpyInstance;\n" +
+            "function scoped(SpyInstance: unknown) { return SpyInstance; }\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe(
+      'import type { MockInstance } from "vitest";\n' +
+        "let spy: MockInstance;\n" +
+        "function scoped(SpyInstance: unknown) { return SpyInstance; }\n",
+    );
+  });
+
+  it("preserves local aliases when renaming imported names through a binding handle", async () => {
+    const transform = codemod("aliased-import", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const binding = imports()
+            .findNamed("SpyInstance", "vitest", { typeOnly: true })
+            .valueOrFail();
+          binding.renameImported("MockInstance").valueOrFail();
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import type { SpyInstance as VitestSpy } from "vitest";\n' + "let spy: VitestSpy;\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe(
+      'import type { MockInstance as VitestSpy } from "vitest";\nlet spy: VitestSpy;\n',
+    );
+  });
+
+  it("moves a found named import binding to another source", async () => {
+    const transform = codemod("move-binding", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          imports()
+            .findNamed("WorkspaceSpec", "vitest", { typeOnly: true })
+            .valueOrFail()
+            .moveToSource("vitest/node")
+            .valueOrFail();
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source: 'import type { WorkspaceSpec, Keep } from "vitest";\n',
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe(
+      'import { type WorkspaceSpec } from "vitest/node";\n' +
+        'import type { Keep } from "vitest";\n',
+    );
+  });
 });

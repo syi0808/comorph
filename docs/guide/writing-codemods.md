@@ -90,10 +90,11 @@ Return `false` to silently reject a match, or return a guard result to record wh
 
 ## Edit a match
 
-The `edit` context contains pattern captures, the top-level `target`, and control functions.
+The `edit` context contains pattern captures, the top-level `target`, a `file` helper, and control
+functions.
 
 ```ts
-.edit(({ config, target, skip, review, fail, diagnostic }) => {
+.edit(({ config, target, file, skip, review, fail, diagnostic }) => {
   // Edit a capture or target.
 })
 ```
@@ -102,8 +103,38 @@ The `edit` context contains pattern captures, the top-level `target`, and contro
 - `review(reason)` marks input that needs a decision.
 - `fail(reason)` reports a failure that makes the result unsafe.
 - `diagnostic(input)` adds information without stopping the transaction.
+- `file.insertAfterImports(value)` inserts program-level setup after imports.
+- `file.pickLocalName(preferred, options)` chooses a top-level name that avoids existing bindings.
 
 `skip`, `review`, and `fail` do not return. They roll back all edits recorded for the current match.
+
+```ts
+.edit(({ file }) => {
+  const utils = file.pickLocalName("utils", {
+    fallbacks: ["browserUtils", "vitestBrowserUtils"],
+  });
+
+  file.insertAfterImports(
+    stmt`const { page, userEvent: user } = ${identifier(utils)};`,
+  );
+})
+```
+
+## Scan without editing
+
+Use `querySource` when migration logic needs to inspect one source string without registering a
+codemod or creating edits.
+
+```ts
+const query = querySource(source, {
+  filePath: "vitest.config.ts",
+  language: "jsLike",
+});
+
+const hasPoolOptions = query.find(objectProperty`poolOptions: ${capture("value")}`).some();
+```
+
+The read-only query API intentionally stays small: `some`, `count`, and `forEach`.
 
 ## Make transforms idempotent
 

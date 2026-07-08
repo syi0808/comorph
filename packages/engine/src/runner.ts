@@ -1,5 +1,10 @@
-import { createSourceIndex } from "@comorph/ast";
-import { createCodemodContext, TransformRegistry, type CodemodModule } from "@comorph/core";
+import { createSourceIndex, type AstAdapter, type SourceIndex } from "@comorph/ast";
+import {
+  createCodemodContext,
+  TransformRegistry,
+  type CodemodModule,
+  type FileEditApi,
+} from "@comorph/core";
 import {
   EditSession,
   FailEditSignal,
@@ -10,7 +15,14 @@ import {
   withEditSession,
 } from "@comorph/edit";
 import { applyPatches, planPatches, validatePatches, type SourcePatch } from "@comorph/patch";
-import type { CaptureMap, Diagnostic, DiagnosticInput } from "@comorph/types";
+import type {
+  CaptureMap,
+  Diagnostic,
+  DiagnosticInput,
+  NodeCapture,
+  NodeInput,
+  SourceFile,
+} from "@comorph/types";
 import { findMatches, findNodeMatches } from "./matcher.js";
 import type { ParserAdapter } from "./runtime-context.js";
 
@@ -152,7 +164,16 @@ export async function runTransform<RawNode>(
         try {
           withEditSession(session, () => {
             registered.transform(
-              createEditContext(match.captures, match.target, registry, input.path),
+              createEditContext({
+                captures: match.captures,
+                target: match.target,
+                registry,
+                file: input.path,
+                session,
+                sourceFile: parsed.file,
+                adapter: options.parser.ast,
+                sourceIndex,
+              }),
             );
           });
         } catch (error) {
@@ -210,37 +231,179 @@ export async function runTransform<RawNode>(
   };
 }
 
-function createEditContext(
-  captures: CaptureMap,
-  target: import("@comorph/types").NodeCapture,
-  registry: TransformRegistry,
-  file: string,
-): CaptureMap {
+function createEditContext<RawNode>(context: {
+  captures: CaptureMap;
+  target: import("@comorph/types").NodeCapture;
+  registry: TransformRegistry;
+  file: string;
+  session: EditSession;
+  sourceFile: SourceFile<RawNode>;
+  adapter: AstAdapter<RawNode>;
+  sourceIndex: SourceIndex;
+}): CaptureMap {
   return {
-    ...captures,
-    target,
+    ...context.captures,
+    file: createFileEditApi(context),
+    target: context.target,
     skip(reason: unknown): never {
-      throw new SkipEditSignal(toDiagnostic("skipped", reason, file));
+      throw new SkipEditSignal(toDiagnostic("skipped", reason, context.file));
     },
     review(reason: unknown): never {
-      throw new ReviewEditSignal(toDiagnostic("review", reason, file));
+      throw new ReviewEditSignal(toDiagnostic("review", reason, context.file));
     },
     fail(reason: unknown): never {
-      throw new FailEditSignal(toDiagnostic("failed", reason, file));
+      throw new FailEditSignal(toDiagnostic("failed", reason, context.file));
     },
-    diagnostic(input: DiagnosticInput): void {
-      registry.addDiagnostic(
+    diagnostic(diagnostic: DiagnosticInput): void {
+      context.registry.addDiagnostic(
         withFile(
           {
-            severity: input.severity ?? "review",
-            confidence: input.confidence ?? "needs-review",
-            ...input,
+            severity: diagnostic.severity ?? "review",
+            confidence: diagnostic.confidence ?? "needs-review",
+            ...diagnostic,
           },
-          file,
+          context.file,
         ),
       );
     },
   };
+}
+
+function createFileEditApi<RawNode>(context: {
+  session: EditSession;
+  sourceFile: SourceFile<RawNode>;
+  adapter: AstAdapter<RawNode>;
+  sourceIndex: SourceIndex;
+}): FileEditApi {
+  return {
+    insertAfterImports(value) {
+      const offset = insertionOffset(context);
+      const source = nodeInputSource(value);
+      const replacement = offset === 0 ? `${source}\n` : `\n${source}`;
+      const existing = context.session.commands.find(
+        (command) =>
+          command.kind === "source.replace" &&
+          command.range.start === offset &&
+          command.range.end === offset,
+      );
+      if (existing?.kind === "source.replace") {
+        existing.replacement += replacement;
+      } else {
+        context.session.addCommand({
+          kind: "source.replace",
+          range: { start: offset, end: offset },
+          replacement,
+        });
+      }
+    },
+
+    pickLocalName(preferred, options = {}) {
+      const reserved = topLevelBindings(context);
+      for (const candidate of [preferred, ...(options.fallbacks ?? [])]) {
+        assertIdentifier(candidate);
+        if (!reserved.has(candidate)) return candidate;
+      }
+      let suffix = 2;
+      while (reserved.has(`${preferred}${suffix}`)) suffix += 1;
+      return `${preferred}${suffix}`;
+    },
+  };
+}
+
+function insertionOffset<RawNode>(context: {
+  sourceFile: SourceFile<RawNode>;
+  adapter: AstAdapter<RawNode>;
+  sourceIndex: SourceIndex;
+}): number {
+  const statements = [...context.adapter.children(context.sourceFile.ast)];
+  let offset = shebangEnd(context.sourceFile.source);
+
+  for (const statement of statements) {
+    if (!isDirective(context, statement)) break;
+    const range = nodeRange(context, statement);
+    if (range !== undefined) offset = range.end;
+  }
+
+  for (const statement of statements) {
+    if (!context.adapter.isImportDeclaration(statement)) continue;
+    const range = nodeRange(context, statement);
+    if (range !== undefined) offset = Math.max(offset, range.end);
+  }
+
+  return offset;
+}
+
+function topLevelBindings<RawNode>(context: {
+  sourceFile: SourceFile<RawNode>;
+  adapter: AstAdapter<RawNode>;
+}): Set<string> {
+  const bindings = new Set(context.adapter.scopeBindings?.(context.sourceFile.ast) ?? []);
+  for (const node of walk(context.sourceFile.ast, context.adapter)) {
+    if (!context.adapter.isImportDeclaration(node)) continue;
+    for (const specifier of context.adapter.importSpecifiers(node)) {
+      const local = context.adapter.importSpecifierLocalName?.(specifier);
+      if (local !== undefined) bindings.add(local);
+    }
+  }
+  return bindings;
+}
+
+function nodeRange<RawNode>(
+  context: { adapter: AstAdapter<RawNode>; sourceIndex: SourceIndex },
+  node: RawNode,
+) {
+  const span = context.adapter.span(node);
+  if (span === undefined) return undefined;
+  try {
+    return context.sourceIndex.toPatchRange(span);
+  } catch {
+    return undefined;
+  }
+}
+
+function isDirective<RawNode>(
+  context: { adapter: AstAdapter<RawNode>; sourceIndex: SourceIndex },
+  node: RawNode,
+): boolean {
+  const range = nodeRange(context, node);
+  if (range === undefined) return false;
+  return /^['"][^'"]*['"];?$/.test(context.sourceIndex.text(range).trim());
+}
+
+function shebangEnd(source: string): number {
+  if (!source.startsWith("#!")) return 0;
+  const newline = source.indexOf("\n");
+  return newline < 0 ? source.length : newline;
+}
+
+function nodeInputSource(value: NodeInput): string {
+  if (value === null) return "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if ("nodeInputBrand" in value && value.nodeInputBrand === "template") return value.source;
+  if ("valueForAssignment" in value)
+    return nodeInputSource(value.valueForAssignment() as NodeInput);
+  return (value as NodeCapture).text();
+}
+
+function assertIdentifier(value: string): void {
+  if (!/^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(value)) {
+    throw new TypeError(`Invalid JavaScript identifier: ${value}`);
+  }
+}
+
+function* walk<RawNode>(root: RawNode, adapter: AstAdapter<RawNode>): Iterable<RawNode> {
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined) continue;
+    yield node;
+    const children = [...adapter.children(node)];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child !== undefined) stack.push(child);
+    }
+  }
 }
 
 function toDiagnostic(severity: Diagnostic["severity"], reason: unknown, file: string): Diagnostic {

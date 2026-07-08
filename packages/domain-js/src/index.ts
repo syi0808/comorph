@@ -1,6 +1,9 @@
 export {
   imports,
   type ChangeImportSourceOptions,
+  type FindNamedImportOptions,
+  type ImportBindingHandle,
+  type ImportBindingResult,
   type ImportManager,
   type MoveNamedImportOptions,
   type NamedImportOptions,

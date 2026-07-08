@@ -81,4 +81,26 @@ describe("array elements domain", () => {
     });
     expect(result.files[0]?.output).toBe("const values = [];");
   });
+
+  it("lets replaceAll define the final array state after earlier index edits", async () => {
+    const transform = codemod("replace-array-final-state", ({ files }) => {
+      files
+        .ts()
+        .find(arrayExpr`[${capture.elements("elements")}]`)
+        .edit(({ elements }) => {
+          const editor = arrayElements(elements);
+          editor.set(0, expr`ignored()`);
+          editor.remove(1);
+          editor.replaceAll([expr`finalA()`, expr`finalB()`]);
+        });
+    });
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source: "const values = [first(), second(), third()];" }],
+    });
+
+    expect(result.files[0]?.output).toBe("const values = [finalA(), finalB()];");
+    expect(result.diagnostics).toEqual([]);
+  });
 });

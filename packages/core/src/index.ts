@@ -10,10 +10,12 @@ export {
   createSourceQueryRoot,
   type EditContext,
   type EditControlContext,
+  type FileEditApi,
   type GuardResult,
   type MatchedQuery,
   type NodeCollection,
   type NodeSelector,
+  type PickLocalNameOptions,
   type SourceQueryRoot,
   type WhereContext,
 } from "./query.js";

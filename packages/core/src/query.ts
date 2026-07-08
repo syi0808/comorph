@@ -38,13 +38,22 @@ export type GuardResult =
 
 export type WhereContext<Captures extends CaptureMap> = Captures & { symbols: SymbolContext };
 export type EditContext<Captures extends CaptureMap> = Captures &
-  EditControlContext & { target: NodeCapture };
+  EditControlContext & { file: FileEditApi; target: NodeCapture };
 
 export interface EditControlContext {
   skip(reason: DiagnosticInput | unknown): never;
   review(reason: DiagnosticInput | unknown): never;
   fail(reason: DiagnosticInput | Error | unknown): never;
   diagnostic(input: DiagnosticInput): void;
+}
+
+export interface PickLocalNameOptions {
+  fallbacks?: readonly string[];
+}
+
+export interface FileEditApi {
+  insertAfterImports(value: NodeInput): void;
+  pickLocalName(preferred: string, options?: PickLocalNameOptions): string;
 }
 
 export interface MatchedQuery<Captures extends CaptureMap> {

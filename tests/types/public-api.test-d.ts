@@ -13,7 +13,9 @@ import {
   objectProperty,
   objectValue,
   property,
+  querySource,
   spread,
+  stmt,
 } from "comorph";
 
 const dxPattern = call`${capture.callee("callee")}(${capture.args("args")})`;
@@ -113,7 +115,11 @@ codemod("type-contract", ({ files }) => {
       object(argument);
       object(value);
       object(expression);
-      object(config);
+      const configObject = object(config);
+      configObject.set("test.server.deps.external", arrayValue([expr`"react"`]));
+      configObject.set("test.server.deps.external", true, { createParents: false });
+      const takenEntries = configObject.takeEntries("test.browser.providerOptions").valueOrSkip();
+      expectType<Equal<typeof takenEntries, readonly import("comorph").ObjectEntry[]>>();
       diagnostic({
         code: "path.missing",
         severity: "skipped",
@@ -206,8 +212,13 @@ codemod("type-contract", ({ files }) => {
   files
     .language("typescript")
     .findNode({ kind: "Program" })
-    .edit(() => {
-      imports().addNamed("useState", "react");
+    .edit(({ file }) => {
+      const picked = file.pickLocalName("utils", { fallbacks: ["browserUtils"] });
+      expectType<Equal<typeof picked, string>>();
+      file.insertAfterImports(stmt`const value = ${picked};`);
+
+      const manager = imports();
+      manager.addNamed("useState", "react");
       imports().addNamed("Props", "react", { typeOnly: true });
       imports().moveNamed({
         imported: "WorkspaceSpec",
@@ -222,7 +233,25 @@ codemod("type-contract", ({ files }) => {
         newImported: "TestSpecification",
       });
       imports().changeSource({ from: "old", to: "new" });
+      const binding = manager.findNamed("SpyInstance", "vitest", { typeOnly: true }).valueOrSkip();
+      expectType<Equal<typeof binding, import("comorph").ImportBindingHandle>>();
+      binding.renameImported("MockInstance").valueOrSkip();
+      binding.moveToSource("vitest/node").valueOrSkip();
+      for (const reference of binding.references()) reference.replaceName("MockInstance");
     });
+});
+
+const readonlyQuery = querySource("target({ poolOptions: true })", {
+  filePath: "input.ts",
+  language: "jsLike",
+});
+const readonlyMatched = readonlyQuery.find(objectProperty`poolOptions: ${capture("value")}`);
+const hasReadonlyMatch = readonlyMatched.some();
+const readonlyMatchCount = readonlyMatched.count();
+expectType<Equal<typeof hasReadonlyMatch, boolean>>();
+expectType<Equal<typeof readonlyMatchCount, number>>();
+readonlyMatched.forEach(({ value }) => {
+  expectType<Equal<typeof value, ExpressionCapture>>();
 });
 
 const stringBuilder = expr`value(${"text"})`;

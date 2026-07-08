@@ -454,12 +454,8 @@ function insertionPatchMany<RawNode>(
   }
   const objectRange = nodeRange(context, objectNode);
   if (objectRange === undefined) return undefined;
-  const properties: string[] = [];
-  for (const item of commands) {
-    const value = serializeValue(context, item.value);
-    if (value === undefined) return undefined;
-    properties.push(`${formatPropertyKey(lastPathSegment(item.path))}: ${value}`);
-  }
+  const properties = propertySources(context, commands);
+  if (properties === undefined) return undefined;
   const property = properties.join(", ");
   const members = context.adapter.objectMembers(objectNode);
   const open = objectRange.start;
@@ -514,6 +510,46 @@ function insertionPatchMany<RawNode>(
       `,\n${memberIndent}${properties.join(`,\n${memberIndent}`)}${hadTrailingComma ? "," : ""}` +
       `\n${closingIndent}`,
   };
+}
+
+interface PropertyTree {
+  readonly children: Map<string, PropertyTree>;
+  value?: string;
+}
+
+function propertySources<RawNode>(
+  context: PatchPlannerContext<RawNode>,
+  commands: readonly SetObjectPropertyCommand[],
+): string[] | undefined {
+  const root: PropertyTree = { children: new Map() };
+  for (const command of commands) {
+    const path = command.propertyPath ?? [lastPathSegment(command.path)];
+    const value = serializeValue(context, command.value);
+    if (path.length === 0 || value === undefined) return undefined;
+    insertPropertyPath(root, path, value);
+  }
+  return renderTreeProperties(root);
+}
+
+function insertPropertyPath(tree: PropertyTree, path: readonly string[], value: string): void {
+  let current = tree;
+  for (const segment of path) {
+    let child = current.children.get(segment);
+    if (child === undefined) {
+      child = { children: new Map() };
+      current.children.set(segment, child);
+    }
+    current = child;
+  }
+  current.value = value;
+  current.children.clear();
+}
+
+function renderTreeProperties(tree: PropertyTree): string[] {
+  return [...tree.children.entries()].map(([key, child]) => {
+    const value = child.value ?? `{ ${renderTreeProperties(child).join(", ")} }`;
+    return `${formatPropertyKey(key)}: ${value}`;
+  });
 }
 
 function serializeValue<RawNode>(

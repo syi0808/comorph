@@ -98,4 +98,38 @@ factory.replaceImport({
 
 `rename` changes the declaration and all references in the resolved binding. `replaceName` changes only the captured reference. `replaceImport` changes the import declaration, not the reference nodes, so preserve or rename the local name explicitly.
 
+## Query import bindings from a program edit
+
+For migrations that start at the file or program level, use the import manager to find a named
+binding and then decide whether references should change.
+
+```ts
+files
+  .ts()
+  .findNode({ kind: "Program" })
+  .edit(() => {
+    const binding = imports().findNamed("SpyInstance", "vitest", { typeOnly: true }).valueOrSkip();
+
+    binding.renameImported("MockInstance").valueOrSkip();
+
+    if (binding.local() === "SpyInstance") {
+      for (const reference of binding.references()) {
+        reference.replaceName("MockInstance");
+      }
+    }
+  });
+```
+
+If the import is aliased, `renameImported` changes only the imported side:
+
+```ts
+import type { SpyInstance as VitestSpy } from "vitest";
+```
+
+becomes:
+
+```ts
+import type { MockInstance as VitestSpy } from "vitest";
+```
+
 For codebase migrations, avoid editing based on a name comparison alone. Verify at least the import source or binding kind, and emit a review diagnostic when the binding cannot be resolved.

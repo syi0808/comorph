@@ -1,5 +1,57 @@
 # Query API
 
+## `querySource`
+
+```ts
+function querySource(source: string, options: QuerySourceOptions): ReadonlyQueryRoot;
+
+interface QuerySourceOptions {
+  filePath: string;
+  language?: "jsLike" | "js" | "jsx" | "ts" | "tsx" | "javascript" | "typescript";
+}
+```
+
+`querySource` parses a single source string and runs read-only pattern queries. It does not create
+an edit transaction and cannot change source.
+
+```ts
+const query = querySource(source, {
+  filePath: "vitest.config.ts",
+  language: "jsLike",
+});
+
+const hasPoolOptions = query.find(objectProperty`poolOptions: ${capture("value")}`).some();
+```
+
+```ts
+interface ReadonlyQueryRoot {
+  find<P extends Pattern>(pattern: P): ReadonlyMatchedQuery<PatternCaptures<P>>;
+}
+
+interface ReadonlyMatchedQuery<Captures extends CaptureMap> {
+  where(predicate: (context: Captures) => boolean): ReadonlyMatchedQuery<Captures>;
+  some(): boolean;
+  count(): number;
+  forEach(callback: (context: Captures) => void): void;
+}
+```
+
+Use `forEach` with ordinary JavaScript arrays to collect scanner findings:
+
+```ts
+const findings: { message: string; range: Span | undefined }[] = [];
+
+query
+  .find(objectProperty`${capture.identifier("name")}: ${capture("value")}`)
+  .where(({ name }) => name.name() === "poolOptions")
+  .forEach(({ property }) => {
+    findings.push({
+      message: "poolOptions is deprecated",
+      range: property.span(),
+    });
+  });
+```
+
 ## `SourceQueryRoot`
 
 ```ts
@@ -51,6 +103,7 @@ interface MatchedQuery<Captures extends CaptureMap> {
     transform: (
       context: Captures &
         EditControlContext & {
+          file: FileEditApi;
           target: NodeCapture;
         },
     ) => void,
@@ -81,6 +134,39 @@ interface EditControlContext {
 ```
 
 `skip`, `review`, and `fail` roll back the active edit transaction. `diagnostic` defaults to `review` severity and `needs-review` confidence.
+
+## `FileEditApi`
+
+Every `edit` callback receives a `file` helper for program-level edits.
+
+```ts
+interface FileEditApi {
+  insertAfterImports(value: NodeInput): void;
+  pickLocalName(preferred: string, options?: PickLocalNameOptions): string;
+}
+
+interface PickLocalNameOptions {
+  fallbacks?: readonly string[];
+}
+```
+
+`insertAfterImports` inserts a statement after the shebang, directives, and import block. Multiple
+insertions at the same boundary are merged in registration order.
+
+```ts
+.edit(({ file }) => {
+  const utils = file.pickLocalName("utils", {
+    fallbacks: ["browserUtils", "vitestBrowserUtils"],
+  });
+
+  file.insertAfterImports(
+    stmt`const { page, userEvent: user } = ${identifier(utils)};`,
+  );
+})
+```
+
+`pickLocalName` avoids imported names and top-level declarations. It tries the preferred name,
+then fallbacks, then numeric suffixes.
 
 ## `NodeCollection`
 

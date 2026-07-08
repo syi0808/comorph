@@ -1,7 +1,7 @@
 import { getCaptureRuntime, type AstAdapter, type SourceIndex } from "@comorph/ast";
 import { getCurrentEditSession } from "@comorph/edit";
 import type { NodeCapture, NodeInput, NodeListCapture } from "@comorph/types";
-import { listRemovalRange, nodeInputSource, nodeRange } from "./call.js";
+import { nodeInputSource, nodeRange } from "./call.js";
 
 interface ListCarrier {
   node: unknown;
@@ -28,6 +28,7 @@ class ArrayElementsEditorImpl implements ArrayElementsEditor {
   private readonly owner: unknown;
   private readonly nodes: readonly unknown[];
   private readonly captures: readonly NodeCapture[];
+  private pendingItems?: NodeInput[];
 
   get items(): readonly NodeCapture[] {
     return this.captures;
@@ -71,53 +72,59 @@ class ArrayElementsEditorImpl implements ArrayElementsEditor {
   }
 
   set(index: number, value: NodeInput): void {
-    const target = this.get(index);
-    if (target === undefined) {
+    if (this.editItems()[index] === undefined) {
       throw new RangeError(`Array element index ${index} does not exist.`);
     }
-    target.replaceWith(value);
+    this.editItems()[index] = value;
+    this.queueEdit();
   }
 
   append(value: NodeInput): void {
-    const range = nodeRange(this.adapter, this.sourceIndex, this.owner);
-    if (range === undefined) throw new TypeError("Array has no source range.");
-    const text = this.sourceIndex.text(range);
-    const close = text.lastIndexOf("]");
-    if (close < 0) throw new TypeError("Array has no closing bracket.");
-    const separator =
-      this.nodes.length === 0 ? "" : text.slice(0, close).trimEnd().endsWith(",") ? " " : ", ";
-    getCurrentEditSession().addCommand({
-      kind: "source.replace",
-      range: { start: range.start + close, end: range.start + close },
-      replacement: `${separator}${nodeInputSource(value)}`,
-    });
+    this.editItems().push(value);
+    this.queueEdit();
   }
 
   remove(index: number): void {
-    const range = listRemovalRange(this.adapter, this.sourceIndex, this.nodes, index);
-    if (range === undefined) {
-      if (index < 0 || index >= this.nodes.length) return;
-      throw new TypeError(`Array element ${index} has no safe source range.`);
-    }
-    getCurrentEditSession().addCommand({
-      kind: "source.replace",
-      range,
-      replacement: "",
-    });
+    if (index < 0 || index >= this.editItems().length) return;
+    this.editItems().splice(index, 1);
+    this.queueEdit();
   }
 
   replaceAll(values: readonly NodeInput[]): void {
+    this.pendingItems = [...values];
+    this.queueEdit();
+  }
+
+  private editItems(): NodeInput[] {
+    this.pendingItems ??= [...this.captures] as NodeInput[];
+    return this.pendingItems;
+  }
+
+  private queueEdit(): void {
     const range = nodeRange(this.adapter, this.sourceIndex, this.owner);
     if (range === undefined) throw new TypeError("Array has no source range.");
     const text = this.sourceIndex.text(range);
     const open = text.indexOf("[");
     const close = text.lastIndexOf("]");
     if (open < 0 || close < open) throw new TypeError("Array has no editable element range.");
-    getCurrentEditSession().addCommand({
-      kind: "source.replace",
-      range: { start: range.start + open + 1, end: range.start + close },
-      replacement: values.map(nodeInputSource).join(", "),
-    });
+    const replacement = this.editItems().map(nodeInputSource).join(", ");
+    const patchRange = { start: range.start + open + 1, end: range.start + close };
+    const session = getCurrentEditSession();
+    const existing = session.commands.find(
+      (command) =>
+        command.kind === "source.replace" &&
+        command.range.start === patchRange.start &&
+        command.range.end === patchRange.end,
+    );
+    if (existing?.kind === "source.replace") {
+      existing.replacement = replacement;
+    } else {
+      session.addCommand({
+        kind: "source.replace",
+        range: patchRange,
+        replacement,
+      });
+    }
   }
 }
 

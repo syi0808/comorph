@@ -5,7 +5,19 @@ import {
   type EditSession,
   type ReplaceSourceCommand,
 } from "@comorph/edit";
-import type { Diagnostic, PatchRange, SourceFile } from "@comorph/types";
+import type {
+  BindingReference,
+  Diagnostic,
+  NodeCapture,
+  NodeInput,
+  PatchRange,
+  ReferenceCapture,
+  ReplaceImportInput,
+  SourceFile,
+  Span,
+} from "@comorph/types";
+import type { PathFailure, ValueResult } from "./object-result.js";
+import { createPathFailure } from "./object-result.js";
 
 interface ImportRuntime {
   file: SourceFile;
@@ -17,6 +29,7 @@ interface NamedImport {
   imported: string;
   local: string;
   typeOnly: boolean;
+  node?: unknown;
 }
 
 interface ImportRecord {
@@ -38,6 +51,11 @@ export interface ImportManager {
   moveNamed(options: MoveNamedImportOptions): void;
   renameNamed(options: RenameNamedImportOptions): void;
   changeSource(options: ChangeImportSourceOptions): void;
+  findNamed(
+    imported: string,
+    source: string,
+    options?: FindNamedImportOptions,
+  ): ImportBindingResult;
 }
 
 export interface NamedImportOptions {
@@ -64,6 +82,22 @@ export interface ChangeImportSourceOptions {
   to: string;
 }
 
+export interface FindNamedImportOptions {
+  typeOnly?: boolean;
+}
+
+export type ImportBindingResult = ValueResult<ImportBindingHandle, "value"> | PathFailure;
+
+export interface ImportBindingHandle {
+  imported(): string;
+  local(): string;
+  source(): string;
+  typeOnly(): boolean;
+  renameImported(name: string): ValueResult<void, "ok">;
+  moveToSource(source: string): ValueResult<void, "ok">;
+  references(): readonly ReferenceCapture[];
+}
+
 const managers = new WeakMap<EditSession, ImportManagerImpl>();
 
 export function imports(): ImportManager {
@@ -82,11 +116,13 @@ export function imports(): ImportManager {
 class ImportManagerImpl implements ImportManager {
   private readonly records: ImportRecord[];
   private readonly additions: ImportRecord[] = [];
+  private readonly runtime: ImportRuntime;
 
   constructor(
     private readonly session: EditSession,
     runtime: ImportRuntime,
   ) {
+    this.runtime = runtime;
     this.records = collectImports(runtime);
   }
 
@@ -181,6 +217,57 @@ class ImportManagerImpl implements ImportManager {
       record.source = options.to;
       this.flush(record);
     }
+  }
+
+  findNamed(
+    imported: string,
+    source: string,
+    options: FindNamedImportOptions = {},
+  ): ImportBindingResult {
+    const record = this.records.find((item) => item.source === source);
+    const item = record?.named.find(
+      (candidate) =>
+        candidate.imported === imported &&
+        (options.typeOnly === undefined || candidate.typeOnly === options.typeOnly),
+    );
+    if (record === undefined || item === undefined) {
+      return createPathFailure("missing", `import:${source}:${imported}`);
+    }
+    return successfulResult("value", new ImportBindingHandleImpl(this, record, item));
+  }
+
+  renameImported(record: ImportRecord, item: NamedImport, name: string): ValueResult<void, "ok"> {
+    assertIdentifier(name);
+    this.assertEditable(record);
+    const previousImported = item.imported;
+    item.imported = name;
+    if (item.local === previousImported) item.local = name;
+    this.flush(record);
+    return successfulResult("ok", undefined);
+  }
+
+  moveToSource(record: ImportRecord, item: NamedImport, source: string): ValueResult<void, "ok"> {
+    this.assertEditable(record);
+    record.named = record.named.filter((candidate) => candidate !== item);
+    this.flush(record);
+    this.addNamed(item.imported, source, { local: item.local, typeOnly: item.typeOnly });
+    return successfulResult("ok", undefined);
+  }
+
+  referencesFor(item: NamedImport, originalLocal: string): readonly ReferenceCapture[] {
+    const references: ReferenceCapture[] = [];
+    for (const node of walk(this.runtime.file.ast, this.runtime.adapter)) {
+      if (!this.runtime.adapter.isIdentifier(node)) continue;
+      if (this.runtime.adapter.identifierName(node) !== originalLocal) continue;
+      if (node === item.node) continue;
+      if (insideImportDeclaration(node, this.runtime.adapter, this.runtime.file.ast)) continue;
+      if (isBindingIdentifier(node)) continue;
+      if (isShadowedReference(node, originalLocal, this.runtime.adapter, this.runtime.file.ast)) {
+        continue;
+      }
+      references.push(new ImportReferenceCapture(node, this.runtime, originalLocal));
+    }
+    return references;
   }
 
   private valueRecord(source: string, typeOnly?: boolean): ImportRecord | undefined {
@@ -297,6 +384,7 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
             typeOnly:
               record.declarationTypeOnly ||
               runtime.adapter.importSpecifierIsTypeOnly?.(specifier) === true,
+            node: specifier,
           });
         }
       }
@@ -304,6 +392,181 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
     records.push(record);
   }
   return records;
+}
+
+class ImportBindingHandleImpl implements ImportBindingHandle {
+  private readonly originalLocal: string;
+
+  constructor(
+    private readonly manager: ImportManagerImpl,
+    private readonly record: ImportRecord,
+    private readonly item: NamedImport,
+  ) {
+    this.originalLocal = item.local;
+  }
+
+  imported(): string {
+    return this.item.imported;
+  }
+
+  local(): string {
+    return this.originalLocal;
+  }
+
+  source(): string {
+    return this.record.source;
+  }
+
+  typeOnly(): boolean {
+    return this.item.typeOnly;
+  }
+
+  renameImported(name: string): ValueResult<void, "ok"> {
+    return this.manager.renameImported(this.record, this.item, name);
+  }
+
+  moveToSource(source: string): ValueResult<void, "ok"> {
+    return this.manager.moveToSource(this.record, this.item, source);
+  }
+
+  references(): readonly ReferenceCapture[] {
+    return this.manager.referencesFor(this.item, this.originalLocal);
+  }
+}
+
+class ImportReferenceCapture implements ReferenceCapture {
+  readonly referenceBrand = true as const;
+
+  constructor(
+    readonly node: unknown,
+    readonly runtime: ImportRuntime,
+    private readonly referenceName: string,
+  ) {}
+
+  get file(): SourceFile {
+    return this.runtime.file;
+  }
+
+  kind(): string {
+    return this.runtime.adapter.kind(this.node);
+  }
+
+  language(): string {
+    return /\.(?:mts|cts|ts|tsx)$/.test(this.file.path) ? "typescript" : "javascript";
+  }
+
+  raw(): unknown {
+    return this.node;
+  }
+
+  span(): Span | undefined {
+    return this.runtime.adapter.span(this.node);
+  }
+
+  text(): string {
+    const span = this.span();
+    if (span === undefined) return "";
+    return this.runtime.sourceIndex.text(this.runtime.sourceIndex.toPatchRange(span));
+  }
+
+  parent(): undefined {
+    return undefined;
+  }
+
+  ancestors(): NodeCapture[] {
+    return [];
+  }
+
+  children(): NodeCapture[] {
+    return [];
+  }
+
+  is(kind: string): boolean {
+    return this.kind() === kind;
+  }
+
+  as<T extends NodeCapture>(kind: string): T | undefined {
+    return this.is(kind) ? (this as unknown as T) : undefined;
+  }
+
+  replaceWith(_value: NodeInput): void {
+    throw new TypeError("Import references only support name replacement.");
+  }
+
+  remove(): void {
+    throw new TypeError("Import references cannot be removed directly.");
+  }
+
+  before(_value: NodeInput): void {
+    throw new TypeError("Import references cannot insert siblings.");
+  }
+
+  after(_value: NodeInput): void {
+    throw new TypeError("Import references cannot insert siblings.");
+  }
+
+  structurallyEquals(other: NodeCapture): boolean {
+    return this.raw() === other.raw();
+  }
+
+  name(): string {
+    return this.referenceName;
+  }
+
+  rename(name: string): void {
+    this.replaceName(name);
+  }
+
+  replaceName(name: string): void {
+    assertIdentifier(name);
+    const span = this.span();
+    if (span === undefined) throw new TypeError("Reference has no source range.");
+    getCurrentEditSession().addCommand({
+      kind: "source.replace",
+      range: this.runtime.sourceIndex.toPatchRange(span),
+      replacement: name,
+    });
+  }
+
+  replaceImport(_input: ReplaceImportInput): void {
+    throw new TypeError("Import binding references do not support replaceImport().");
+  }
+
+  binding(): BindingReference | undefined {
+    return undefined;
+  }
+
+  importedFrom(): boolean {
+    return false;
+  }
+
+  importedAsDefaultFrom(): boolean {
+    return false;
+  }
+
+  importedAsNamespaceFrom(): boolean {
+    return false;
+  }
+
+  isLocalBinding(): boolean {
+    return true;
+  }
+
+  isGlobal(): boolean {
+    return false;
+  }
+
+  isShadowed(): boolean {
+    return false;
+  }
+
+  declaration(): undefined {
+    return undefined;
+  }
+
+  references(): readonly ReferenceCapture[] {
+    return [];
+  }
 }
 
 function renderImport(record: ImportRecord): string {
@@ -340,6 +603,68 @@ function* walk(root: unknown, adapter: AstAdapter): Iterable<unknown> {
       if (child !== undefined) stack.push(child);
     }
   }
+}
+
+function insideImportDeclaration(node: unknown, adapter: AstAdapter, root: unknown): boolean {
+  let found = false;
+  let inside = false;
+  const visit = (current: unknown, inImport: boolean): void => {
+    if (current === node) {
+      found = true;
+      inside = inImport;
+      return;
+    }
+    for (const child of adapter.children(current)) {
+      if (found) return;
+      visit(child, inImport || adapter.isImportDeclaration(current));
+    }
+  };
+  visit(root, false);
+  return inside;
+}
+
+function isBindingIdentifier(node: unknown): boolean {
+  const value = node as { type?: unknown; parent?: unknown };
+  void value;
+  return false;
+}
+
+function isShadowedReference(
+  node: unknown,
+  name: string,
+  adapter: AstAdapter,
+  root: unknown,
+): boolean {
+  const path = pathToNode(root, node, adapter);
+  for (const ancestor of path.slice(0, -1)) {
+    if (adapter.isProgram(ancestor)) continue;
+    if (adapter.scopeBindings?.(ancestor)?.includes(name)) return true;
+  }
+  return false;
+}
+
+function pathToNode(root: unknown, target: unknown, adapter: AstAdapter): unknown[] {
+  const path: unknown[] = [];
+  const visit = (node: unknown): boolean => {
+    path.push(node);
+    if (node === target) return true;
+    for (const child of adapter.children(node)) {
+      if (visit(child)) return true;
+    }
+    path.pop();
+    return false;
+  };
+  visit(root);
+  return path;
+}
+
+function successfulResult<T, Kind extends string>(kind: Kind, value: T): ValueResult<T, Kind> {
+  return {
+    kind,
+    valueOrSkip: () => value,
+    valueOrReview: () => value,
+    valueOrFail: () => value,
+  };
 }
 
 function assertIdentifier(value: string): void {

@@ -19,10 +19,19 @@ interface ObjectEditor {
   take(path: string | readonly string[]): PathTakeResult;
   set(
     path: string | readonly string[],
-    value: TakenValue | ExpressionCapture | NodeCapture | string | number | boolean | null,
+    value:
+      | TakenValue
+      | ExpressionCapture
+      | NodeCapture
+      | NodeInput
+      | string
+      | number
+      | boolean
+      | null,
     options?: {
       overwrite?: boolean;
       insert?: "preserve-order" | "first" | "last";
+      createParents?: boolean;
     },
   ): void;
   trySet(path, value, options?): PathSetResult;
@@ -31,6 +40,7 @@ interface ObjectEditor {
   movePaths(paths: Readonly<Record<string, string | readonly string[]>>): void;
   rename(path, newKey): ObjectRenameResult;
   entries(path?): ObjectEntriesResult;
+  takeEntries(path): ObjectEntriesResult;
   has(path): { kind: "yes" | "no" | "unknown" };
   raw(): unknown;
 }
@@ -38,7 +48,9 @@ interface ObjectEditor {
 
 - `get` resolves a path without changing the source.
 - `take` resolves and removes a property.
-- `set` adds a property and raises a review signal on conflict or unsupported input.
+- `set` adds a property and raises a review signal on conflict or unsupported input. Missing
+  intermediate objects are created by default; pass `createParents: false` to keep conservative
+  behavior.
 - `trySet` returns `ok`, `target-exists`, or `unsupported`.
 - `remove` returns `ok`, `missing`, or `unsupported`.
 - `move` takes a value and sets it at another path.
@@ -47,6 +59,7 @@ interface ObjectEditor {
   shorthand value semantics, and the original value source.
 - `entries` returns static object entries as `{ key, value, property }`. Spreads and dynamic keys
   produce an explicit path failure.
+- `takeEntries` reads static entries and removes the source object property when the read succeeds.
 
 Object commands in one edit transaction share pending state. Reads observe preceding `set`, `take`,
 and `remove` operations. The patch planner pairs moves and coalesces repeated insertions so composed
@@ -56,6 +69,22 @@ String paths use `.` as the separator. Use an array for a property name that con
 
 ```ts
 editor.get(["compilerOptions", "paths", "@scope/pkg"]);
+```
+
+Use `entries` and `takeEntries` when a migration needs to reassemble object properties:
+
+```ts
+const providerOptions = editor.takeEntries("test.browser.providerOptions").valueOrSkip();
+
+editor.set(
+  "test.browser.instances",
+  arrayValue([
+    objectValue([
+      property("browser", browserName),
+      ...providerOptions.map((entry) => property(entry.key, entry.value)),
+    ]),
+  ]),
+);
 ```
 
 ### `PathTakeResult`
@@ -122,6 +151,11 @@ interface ImportManager {
   }): void;
   renameNamed(options: { imported: string; source: string; newImported: string }): void;
   changeSource(options: { from: string; to: string }): void;
+  findNamed(
+    imported: string,
+    source: string,
+    options?: { typeOnly?: boolean },
+  ): ImportBindingResult;
 }
 ```
 
@@ -129,6 +163,40 @@ Operations are idempotent when the exact binding already exists. A conflicting d
 
 `renameNamed` changes the imported name while preserving its local binding. Reference renaming
 remains a separate symbol operation.
+
+### `ImportBindingHandle`
+
+Use `findNamed` when a migration needs to query a binding before editing its import or references.
+
+```ts
+type ImportBindingResult = ValueResult<ImportBindingHandle, "value"> | PathFailure;
+
+interface ImportBindingHandle {
+  imported(): string;
+  local(): string;
+  source(): string;
+  typeOnly(): boolean;
+  renameImported(name: string): ValueResult<void, "ok">;
+  moveToSource(source: string): ValueResult<void, "ok">;
+  references(): readonly ReferenceCapture[];
+}
+```
+
+```ts
+const binding = imports().findNamed("SpyInstance", "vitest", { typeOnly: true }).valueOrSkip();
+
+binding.renameImported("MockInstance").valueOrSkip();
+
+if (binding.local() === "SpyInstance") {
+  for (const reference of binding.references()) {
+    reference.replaceName("MockInstance");
+  }
+}
+```
+
+`renameImported` changes the imported name. If the import has no alias, the local import name is
+updated too. If the import is aliased, the local name and references are preserved until you update
+references explicitly.
 
 ## Object property capture
 
@@ -244,8 +312,8 @@ interface ArrayElementsEditor {
 }
 ```
 
-`replaceAll` emits one replacement for the complete element list, avoiding overlap between
-index-level edits.
+`replaceAll` defines the final element list for that editor. Earlier `set`, `append`, and `remove`
+calls on the same editor are folded into one whole-list replacement, avoiding overlapping patches.
 
 ## `func`
 

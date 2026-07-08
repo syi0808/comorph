@@ -29,6 +29,7 @@ export type AssignableValue =
   | TakenValue
   | ExpressionCapture
   | NodeCapture
+  | NodeInput
   | string
   | number
   | boolean
@@ -37,6 +38,7 @@ export type AssignableValue =
 export interface ObjectSetOptions {
   overwrite?: boolean;
   insert?: "preserve-order" | "first" | "last";
+  createParents?: boolean;
 }
 
 export type PathSetResult =
@@ -71,6 +73,7 @@ export interface ObjectEditor {
   has(path: ObjectPathInput): PathHasResult;
   rename(path: ObjectPathInput, newKey: string): ObjectRenameResult;
   entries(path?: ObjectPathInput): ObjectEntriesResult;
+  takeEntries(path: ObjectPathInput): ObjectEntriesResult;
   raw(): unknown;
 }
 
@@ -126,17 +129,25 @@ export class ObjectEditorImpl implements ObjectEditor {
     }
 
     let targetObject: unknown = root.node;
+    let propertyPath: readonly string[] | undefined;
     if (segments.length > 1) {
       const parent = resolveObjectPath(runtime.adapter, root.node, segments.slice(0, -1));
-      if (parent.kind !== "found" || !runtime.adapter.isObjectExpression(parent.value)) {
+      if (parent.kind === "found" && runtime.adapter.isObjectExpression(parent.value)) {
+        targetObject = parent.value;
+      } else if (options.createParents === false) {
         return unsupportedSetResult(path);
+      } else {
+        const target = this.resolveDeepestSetTarget(runtime, root.node, segments);
+        if (target === undefined) return unsupportedSetResult(path);
+        targetObject = target.object;
+        propertyPath = target.propertyPath;
       }
-      targetObject = parent.value;
     }
 
     getCurrentEditSession().addCommand({
       kind: "object.set-property",
       path: pathText,
+      ...(propertyPath === undefined ? {} : { propertyPath }),
       value,
       target: this.input,
       insert: options.insert ?? "preserve-order",
@@ -260,6 +271,12 @@ export class ObjectEditorImpl implements ObjectEditor {
       });
     }
     return successfulResult("value", entries);
+  }
+
+  takeEntries(path: ObjectPathInput): ObjectEntriesResult {
+    const entries = this.entries(path);
+    if (entries.kind === "value") this.remove(path);
+    return entries;
   }
 
   raw(): unknown {
@@ -423,6 +440,30 @@ export class ObjectEditorImpl implements ObjectEditor {
       node: initializer,
       origin: { kind: "const-object" },
     };
+  }
+
+  private resolveDeepestSetTarget(
+    runtime: RuntimeCaptureCarrier<unknown>[typeof captureRuntime],
+    root: unknown,
+    segments: readonly string[],
+  ): { object: unknown; propertyPath: readonly string[] } | undefined {
+    let object = root;
+    let depth = 0;
+
+    while (depth < segments.length - 1) {
+      const prefix = segments.slice(0, depth + 1);
+      const result = resolveObjectPath(runtime.adapter, root, prefix);
+      if (result.kind === "failure") {
+        return result.failure === "missing"
+          ? { object, propertyPath: segments.slice(depth) }
+          : undefined;
+      }
+      if (!runtime.adapter.isObjectExpression(result.value)) return undefined;
+      object = result.value;
+      depth += 1;
+    }
+
+    return { object, propertyPath: segments.slice(depth) };
   }
 }
 
@@ -763,6 +804,14 @@ function expressionForAssignable(
   }
   if (typeof value === "object" && value !== null && "expression" in value) {
     return value as ExpressionCapture;
+  }
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "nodeInputBrand" in value &&
+    value.nodeInputBrand === "template"
+  ) {
+    return new PendingExpressionCapture(fallback.file, value.source);
   }
   const source =
     value === null ? "null" : typeof value === "string" ? JSON.stringify(value) : String(value);

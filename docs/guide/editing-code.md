@@ -27,12 +27,35 @@ config.remove("server");
 ```
 
 `get` reads a property, while `take` reads and removes it. `move(from, to)` combines both operations.
+`set` creates missing parent objects by default.
+
+```ts
+config.set("test.server.deps.external", external);
+```
+
+Pass `createParents: false` when a migration should review or skip missing parents instead.
 
 ```ts
 config.movePaths({
   "server.host": "host",
   "server.port": "port",
 });
+```
+
+For object restructuring, enumerate static entries and rebuild the destination:
+
+```ts
+const providerOptions = config.takeEntries("test.browser.providerOptions").valueOrSkip();
+
+config.set(
+  "test.browser.instances",
+  arrayValue([
+    objectValue([
+      property("browser", browserName),
+      ...providerOptions.map((entry) => property(entry.key, entry.value)),
+    ]),
+  ]),
+);
 ```
 
 If a path is missing or cannot be resolved safely because of a spread or dynamic key, `PathTakeResult` contains a failure state. Choose `valueOrSkip`, `valueOrReview`, or `valueOrFail` according to the migration policy.
@@ -48,6 +71,23 @@ manager.addDefault("runtime", "@acme/runtime");
 ```
 
 `imports()` targets the file for the active edit transaction. Repeated calls in one transaction share the same manager state.
+
+When references may need to change with an import, query the import binding first:
+
+```ts
+const binding = imports().findNamed("SpyInstance", "vitest", { typeOnly: true }).valueOrSkip();
+
+binding.renameImported("MockInstance").valueOrSkip();
+
+if (binding.local() === "SpyInstance") {
+  for (const reference of binding.references()) {
+    reference.replaceName("MockInstance");
+  }
+}
+```
+
+Aliases are preserved by default. For `import type { SpyInstance as VitestSpy }`, renaming the
+imported name produces `MockInstance as VitestSpy` and leaves `VitestSpy` references alone.
 
 ## JSX props
 
@@ -94,6 +134,13 @@ const elements = arrayElements(arrayNode);
 elements.set(0, literal("first"));
 elements.append(expr`fallback`);
 elements.remove(1);
+```
+
+Use `replaceAll` when the migration computes the final list. It records one whole-list replacement
+for the editor, so earlier index edits on the same editor do not create overlapping patches.
+
+```ts
+elements.replaceAll([expr`finalA()`, expr`finalB()`]);
 ```
 
 ## Functions

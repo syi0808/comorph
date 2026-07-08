@@ -18,6 +18,7 @@ export interface RemoveObjectPropertyCommand {
 export interface SetObjectPropertyCommand {
   kind: "object.set-property";
   path: string;
+  propertyPath?: readonly string[];
   value: unknown;
   target: unknown;
   insert: "preserve-order" | "first" | "last";
