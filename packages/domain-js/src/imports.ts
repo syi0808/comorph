@@ -37,7 +37,9 @@ interface ImportRecord {
   source: string;
   range?: PatchRange;
   defaultLocal?: string;
+  defaultNode?: unknown;
   namespaceLocal?: string;
+  namespaceNode?: unknown;
   named: NamedImport[];
   sideEffectOnly: boolean;
   declarationTypeOnly: boolean;
@@ -56,6 +58,9 @@ export interface ImportManager {
     source: string,
     options?: FindNamedImportOptions,
   ): ImportBindingResult;
+  findDefault(source: string): ImportBindingResult;
+  findNamespace(source: string): ImportBindingResult;
+  removeDeclaration(source: string): void;
 }
 
 export interface NamedImportOptions {
@@ -89,13 +94,24 @@ export interface FindNamedImportOptions {
 export type ImportBindingResult = ValueResult<ImportBindingHandle, "value"> | PathFailure;
 
 export interface ImportBindingHandle {
-  imported(): string;
+  imported(): string | "default" | "*";
   local(): string;
   source(): string;
+  kind(): "named" | "default" | "namespace";
   typeOnly(): boolean;
+  remove(): ValueResult<void, "ok">;
   renameImported(name: string): ValueResult<void, "ok">;
   moveToSource(source: string): ValueResult<void, "ok">;
   references(): readonly ReferenceCapture[];
+}
+
+interface ImportBindingDescriptor {
+  kind: "named" | "default" | "namespace";
+  imported: string | "default" | "*";
+  local: string;
+  typeOnly: boolean;
+  node?: unknown;
+  named?: NamedImport;
 }
 
 const managers = new WeakMap<EditSession, ImportManagerImpl>();
@@ -233,12 +249,93 @@ class ImportManagerImpl implements ImportManager {
     if (record === undefined || item === undefined) {
       return createPathFailure("missing", `import:${source}:${imported}`);
     }
-    return successfulResult("value", new ImportBindingHandleImpl(this, record, item));
+    return successfulResult(
+      "value",
+      new ImportBindingHandleImpl(this, record, {
+        kind: "named",
+        imported: item.imported,
+        local: item.local,
+        typeOnly: item.typeOnly,
+        node: item.node,
+        named: item,
+      }),
+    );
   }
 
-  renameImported(record: ImportRecord, item: NamedImport, name: string): ValueResult<void, "ok"> {
+  findDefault(source: string): ImportBindingResult {
+    const record = this.records.find(
+      (candidate) => candidate.source === source && candidate.defaultLocal !== undefined,
+    );
+    if (record?.defaultLocal === undefined) {
+      return createPathFailure("missing", `import:${source}:default`);
+    }
+    return successfulResult(
+      "value",
+      new ImportBindingHandleImpl(this, record, {
+        kind: "default",
+        imported: "default",
+        local: record.defaultLocal,
+        typeOnly: record.declarationTypeOnly,
+        node: record.defaultNode,
+      }),
+    );
+  }
+
+  findNamespace(source: string): ImportBindingResult {
+    const record = this.records.find(
+      (candidate) => candidate.source === source && candidate.namespaceLocal !== undefined,
+    );
+    if (record?.namespaceLocal === undefined) {
+      return createPathFailure("missing", `import:${source}:*`);
+    }
+    return successfulResult(
+      "value",
+      new ImportBindingHandleImpl(this, record, {
+        kind: "namespace",
+        imported: "*",
+        local: record.namespaceLocal,
+        typeOnly: record.declarationTypeOnly,
+        node: record.namespaceNode,
+      }),
+    );
+  }
+
+  removeDeclaration(source: string): void {
+    for (const record of this.records.filter((candidate) => candidate.source === source)) {
+      this.assertEditable(record);
+      delete record.defaultLocal;
+      delete record.namespaceLocal;
+      record.named = [];
+      record.sideEffectOnly = false;
+      this.flush(record);
+    }
+  }
+
+  removeBinding(record: ImportRecord, binding: ImportBindingDescriptor): ValueResult<void, "ok"> {
+    this.assertEditable(record);
+    if (binding.kind === "named" && binding.named !== undefined) {
+      record.named = record.named.filter((candidate) => candidate !== binding.named);
+    } else if (binding.kind === "default") {
+      delete record.defaultLocal;
+    } else if (binding.kind === "namespace") {
+      delete record.namespaceLocal;
+    }
+    record.sideEffectOnly = false;
+    this.flush(record);
+    return successfulResult("ok", undefined);
+  }
+
+  renameImported(
+    record: ImportRecord,
+    binding: ImportBindingDescriptor,
+    name: string,
+  ): ValueResult<void, "ok"> {
+    if (binding.kind !== "named" || binding.named === undefined) {
+      throw new TypeError("Only named import bindings have an imported name that can be renamed.");
+    }
     assertIdentifier(name);
     this.assertEditable(record);
+    const item = binding.named;
     const previousImported = item.imported;
     item.imported = name;
     if (item.local === previousImported) item.local = name;
@@ -246,20 +343,45 @@ class ImportManagerImpl implements ImportManager {
     return successfulResult("ok", undefined);
   }
 
-  moveToSource(record: ImportRecord, item: NamedImport, source: string): ValueResult<void, "ok"> {
+  moveToSource(
+    record: ImportRecord,
+    binding: ImportBindingDescriptor,
+    source: string,
+  ): ValueResult<void, "ok"> {
     this.assertEditable(record);
-    record.named = record.named.filter((candidate) => candidate !== item);
-    this.flush(record);
-    this.addNamed(item.imported, source, { local: item.local, typeOnly: item.typeOnly });
+    this.removeBinding(record, binding);
+    if (binding.kind === "named") {
+      this.addNamed(binding.imported, source, {
+        local: binding.local,
+        typeOnly: binding.typeOnly,
+      });
+    } else if (binding.kind === "default") {
+      this.addDefault(binding.local, source);
+    } else {
+      const target = this.valueRecord(source, binding.typeOnly) ?? this.newRecord(source);
+      this.assertEditable(target);
+      if (target.namespaceLocal !== undefined && target.namespaceLocal !== binding.local) {
+        throw review(
+          "import.target-exists",
+          `A namespace import from "${source}" already exists as "${target.namespaceLocal}".`,
+        );
+      }
+      target.namespaceLocal = binding.local;
+      target.sideEffectOnly = false;
+      this.flush(target);
+    }
     return successfulResult("ok", undefined);
   }
 
-  referencesFor(item: NamedImport, originalLocal: string): readonly ReferenceCapture[] {
+  referencesFor(
+    binding: ImportBindingDescriptor,
+    originalLocal: string,
+  ): readonly ReferenceCapture[] {
     const references: ReferenceCapture[] = [];
     for (const node of walk(this.runtime.file.ast, this.runtime.adapter)) {
       if (!this.runtime.adapter.isIdentifier(node)) continue;
       if (this.runtime.adapter.identifierName(node) !== originalLocal) continue;
-      if (node === item.node) continue;
+      if (node === binding.node) continue;
       if (insideImportDeclaration(node, this.runtime.adapter, this.runtime.file.ast)) continue;
       if (isBindingIdentifier(node)) continue;
       if (isShadowedReference(node, originalLocal, this.runtime.adapter, this.runtime.file.ast)) {
@@ -360,6 +482,11 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
       continue;
     }
     const text = runtime.sourceIndex.text(range);
+    const lineEnd = runtime.file.source.indexOf("\n", range.end);
+    const trailingText = runtime.file.source.slice(
+      range.end,
+      lineEnd < 0 ? runtime.file.source.length : lineEnd,
+    );
     const record: ImportRecord = {
       node,
       source,
@@ -367,14 +494,20 @@ function collectImports(runtime: ImportRuntime): ImportRecord[] {
       named: [],
       sideEffectOnly: runtime.adapter.importSpecifiers(node).length === 0,
       declarationTypeOnly: runtime.adapter.importDeclarationKind?.(node) === "type",
-      commentSensitive: /\/\/|\/\*/.test(text),
+      commentSensitive: /\/\/|\/\*/.test(text) || /\/\/|\/\*/.test(trailingText),
     };
     for (const specifier of runtime.adapter.importSpecifiers(node)) {
       const kind = runtime.adapter.importSpecifierKind?.(specifier);
       const local = runtime.adapter.importSpecifierLocalName?.(specifier);
       if (kind === undefined || local === undefined) continue;
-      if (kind === "default") record.defaultLocal = local;
-      if (kind === "namespace") record.namespaceLocal = local;
+      if (kind === "default") {
+        record.defaultLocal = local;
+        record.defaultNode = specifier;
+      }
+      if (kind === "namespace") {
+        record.namespaceLocal = local;
+        record.namespaceNode = specifier;
+      }
       if (kind === "named") {
         const imported = runtime.adapter.importSpecifierImportedName?.(specifier);
         if (imported !== undefined) {
@@ -400,13 +533,13 @@ class ImportBindingHandleImpl implements ImportBindingHandle {
   constructor(
     private readonly manager: ImportManagerImpl,
     private readonly record: ImportRecord,
-    private readonly item: NamedImport,
+    private readonly binding: ImportBindingDescriptor,
   ) {
-    this.originalLocal = item.local;
+    this.originalLocal = binding.local;
   }
 
-  imported(): string {
-    return this.item.imported;
+  imported(): string | "default" | "*" {
+    return this.binding.named?.imported ?? this.binding.imported;
   }
 
   local(): string {
@@ -417,20 +550,28 @@ class ImportBindingHandleImpl implements ImportBindingHandle {
     return this.record.source;
   }
 
+  kind(): "named" | "default" | "namespace" {
+    return this.binding.kind;
+  }
+
   typeOnly(): boolean {
-    return this.item.typeOnly;
+    return this.binding.typeOnly;
+  }
+
+  remove(): ValueResult<void, "ok"> {
+    return this.manager.removeBinding(this.record, this.binding);
   }
 
   renameImported(name: string): ValueResult<void, "ok"> {
-    return this.manager.renameImported(this.record, this.item, name);
+    return this.manager.renameImported(this.record, this.binding, name);
   }
 
   moveToSource(source: string): ValueResult<void, "ok"> {
-    return this.manager.moveToSource(this.record, this.item, source);
+    return this.manager.moveToSource(this.record, this.binding, source);
   }
 
   references(): readonly ReferenceCapture[] {
-    return this.manager.referencesFor(this.item, this.originalLocal);
+    return this.manager.referencesFor(this.binding, this.originalLocal);
   }
 }
 

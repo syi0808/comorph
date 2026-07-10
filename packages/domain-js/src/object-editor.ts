@@ -10,6 +10,7 @@ import type {
   PropertyEditResult,
   SourceFile,
   Span,
+  StaticPathResult,
 } from "@comorph/types";
 import type { ObjectPathInput } from "./object-path.js";
 import { parseObjectPath, stringifyObjectPath } from "./object-path.js";
@@ -154,6 +155,11 @@ export class ObjectEditorImpl implements ObjectEditor {
       targetObject,
       ...(existing.kind === "found" ? { existingTrace: existing.trace } : {}),
     });
+    if (pending?.kind === "object.remove-property") {
+      const commands = getCurrentEditSession().commands;
+      const removalIndex = commands.lastIndexOf(pending);
+      if (removalIndex >= 0) commands.splice(removalIndex, 1);
+    }
     return { kind: "ok" };
   }
 
@@ -164,6 +170,14 @@ export class ObjectEditorImpl implements ObjectEditor {
     if (pending?.kind === "object.set-property") {
       const index = session.commands.lastIndexOf(pending);
       if (index >= 0) session.commands.splice(index, 1);
+      if (pending.existingTrace !== undefined) {
+        session.addCommand({
+          kind: "object.remove-property",
+          path: pathText,
+          target: this.input,
+          trace: pending.existingTrace,
+        });
+      }
       return { kind: "ok" };
     }
     if (this.isPendingRemoved(pathText)) return { kind: "missing" };
@@ -704,6 +718,49 @@ class ResolvedObjectPropertyCapture
       throw new TypeError("Object property has no parent object.");
     }
     return new ResolvedExpressionCapture(parent, this.file, runtime);
+  }
+
+  staticPath(): StaticPathResult {
+    const runtime = this[captureRuntime];
+    const segments: string[] = [];
+    let property = this.node;
+
+    while (true) {
+      if (!runtime.adapter.isProperty(property) || runtime.adapter.propertyComputed(property)) {
+        return { kind: "unknown" };
+      }
+      const keyNode = runtime.adapter.propertyKey(property);
+      const key =
+        keyNode === undefined
+          ? undefined
+          : staticPropertyKey(runtime, keyNode, runtime.adapter.propertyComputed(property));
+      if (key === undefined) return { kind: "unknown" };
+      const parent = runtime.parentMap?.parentOf(property);
+      if (parent === undefined || !runtime.adapter.isObjectExpression(parent)) {
+        return { kind: "unknown" };
+      }
+      const members = runtime.adapter.objectMembers(parent);
+      if (members.some((member) => member.kind === "spread")) return { kind: "unknown" };
+      if (
+        members.filter(
+          (member) =>
+            member.kind === "property" &&
+            staticPropertyKey(runtime, member.key, member.computed) === key,
+        ).length > 1
+      ) {
+        return { kind: "ambiguous" };
+      }
+      segments.unshift(key);
+      const container = runtime.parentMap?.parentOf(parent);
+      if (
+        container === undefined ||
+        !runtime.adapter.isProperty(container) ||
+        runtime.adapter.propertyValue(container) !== parent
+      ) {
+        return { kind: "value", value: segments.join(".") };
+      }
+      property = container;
+    }
   }
 }
 

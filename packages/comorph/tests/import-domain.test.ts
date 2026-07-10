@@ -305,4 +305,122 @@ describe("import domain", () => {
         'import type { Keep } from "vitest";\n',
     );
   });
+
+  it("finds and removes default and namespace bindings with empty declaration cleanup", async () => {
+    const transform = codemod("remove-import-bindings", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const defaultBinding = imports().findDefault("default-pkg").valueOrFail();
+          expect(defaultBinding.kind()).toBe("default");
+          expect(defaultBinding.imported()).toBe("default");
+          defaultBinding.remove().valueOrFail();
+
+          const namespaceBinding = imports().findNamespace("namespace-pkg").valueOrFail();
+          expect(namespaceBinding.kind()).toBe("namespace");
+          expect(namespaceBinding.imported()).toBe("*");
+          namespaceBinding.remove().valueOrFail();
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import value from "default-pkg";\n' +
+            'import * as helpers from "namespace-pkg";\n' +
+            "value(helpers);\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe("\n\nvalue(helpers);\n");
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("removes every declaration for a source, including side-effect imports", async () => {
+    const transform = codemod("remove-source", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => imports().removeDeclaration("legacy-pkg"));
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source: 'import "legacy-pkg";\n' + 'import { value } from "legacy-pkg";\n' + "value();\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toBe("\n\nvalue();\n");
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("moves default and namespace handles while preserving their local bindings", async () => {
+    const transform = codemod("move-shaped-bindings", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => {
+          const defaultBinding = imports().findDefault("old-default").valueOrFail();
+          expect(defaultBinding.local()).toBe("client");
+          expect(defaultBinding.source()).toBe("old-default");
+          expect(defaultBinding.typeOnly()).toBe(false);
+          expect(defaultBinding.references()).toHaveLength(1);
+          defaultBinding.moveToSource("new-default").valueOrFail();
+
+          const namespaceBinding = imports().findNamespace("old-namespace").valueOrFail();
+          expect(namespaceBinding.local()).toBe("helpers");
+          expect(namespaceBinding.references()).toHaveLength(1);
+          namespaceBinding.moveToSource("new-namespace").valueOrFail();
+        });
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [
+        {
+          path: "input.ts",
+          source:
+            'import client from "old-default";\n' +
+            'import * as helpers from "old-namespace";\n' +
+            "client(helpers);\n",
+        },
+      ],
+    });
+
+    expect(result.files[0]?.output).toContain('import client from "new-default";');
+    expect(result.files[0]?.output).toContain('import * as helpers from "new-namespace";');
+    expect(result.files[0]?.output).not.toContain("old-default");
+    expect(result.files[0]?.output).not.toContain("old-namespace");
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("keeps comment-sensitive source declarations unchanged for review", async () => {
+    const source = 'import "legacy-pkg"; // keep rationale\nvalue();\n';
+    const transform = codemod("review-source-removal", ({ files }) => {
+      files
+        .ts()
+        .findNode({ kind: "Program" })
+        .edit(() => imports().removeDeclaration("legacy-pkg"));
+    });
+
+    const result = await runTransform({
+      transform,
+      parser: createOxcParser(),
+      files: [{ path: "input.ts", source }],
+    });
+    expect(result.files[0]?.output).toBe(source);
+    expect(result.diagnostics).toMatchObject([{ code: "patch.comment-sensitive" }]);
+  });
 });

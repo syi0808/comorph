@@ -43,4 +43,20 @@ export default {
       },
     ]);
   });
+
+  it("reports static object-property paths and preserves ambiguity", () => {
+    const paths: unknown[] = [];
+    const query = querySource(
+      "export default { test: { deps: { external: true }, duplicate: 1, duplicate: 2 }, uncertain: { ...base, option: true } };\n",
+      { filePath: "config.ts", language: "jsLike" },
+    );
+
+    query
+      .find(objectProperty`${capture("key")}: ${capture("value")}`)
+      .forEach(({ property }) => paths.push(property.staticPath()));
+
+    expect(paths).toContainEqual({ kind: "value", value: "test.deps.external" });
+    expect(paths).toContainEqual({ kind: "ambiguous" });
+    expect(paths).toContainEqual({ kind: "unknown" });
+  });
 });

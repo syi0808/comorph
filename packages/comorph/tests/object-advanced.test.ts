@@ -302,6 +302,16 @@ describe("advanced ObjectEditor behavior", () => {
     expect(result.files[0]?.output).toBe("configure({ source: { first: 1, renamed: value } });\n");
   });
 
+  it("exposes static paths on entry property captures", async () => {
+    const paths: unknown[] = [];
+    await editObject("configure({ test: { browser: { enabled: true } } });\n", (editor) => {
+      for (const entry of editor.entries("test.browser").valueOrFail()) {
+        paths.push(entry.property.staticPath());
+      }
+    });
+    expect(paths).toEqual([{ kind: "value", value: "test.browser.enabled" }]);
+  });
+
   it("takes object entries and removes the source object", async () => {
     const observed: string[] = [];
     const result = await editObject(
@@ -331,6 +341,28 @@ describe("advanced ObjectEditor behavior", () => {
     });
     expect(states).toEqual(["1", "yes", "no"]);
     expect(result.files[0]?.output).toBe("configure({ retained: true, final: 1 });\n");
+  });
+
+  it("uses final-state semantics for set then remove and remove then set", async () => {
+    const setThenRemove = await editObject(
+      "configure({ value: 1, retained: true });\n",
+      (editor) => {
+        editor.set("value", 2, { overwrite: true });
+        editor.remove("value");
+      },
+    );
+    expect(setThenRemove.files[0]?.output).toBe("configure({ retained: true });\n");
+    expect(setThenRemove.diagnostics).toEqual([]);
+
+    const removeThenSet = await editObject(
+      "configure({ value: 1, retained: true });\n",
+      (editor) => {
+        editor.remove("value");
+        editor.set("value", 2);
+      },
+    );
+    expect(removeThenSet.files[0]?.output).toBe("configure({ value: 2, retained: true });\n");
+    expect(removeThenSet.diagnostics).toEqual([]);
   });
 
   it("merges repeated entry-driven insertions into one safe object edit", async () => {
@@ -378,5 +410,65 @@ describe("advanced ObjectEditor behavior", () => {
   retained: 3,
 });
 `);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("removes consecutive nested options without treating sibling comments as touched", async () => {
+    const result = await editObject(
+      `configure({
+  test: {
+    // keep this coverage context
+    coverage: {
+      all: true,
+      extensions: [".ts"],
+      ignoreEmptyLines: true,
+      experimentalAstAwareRemapping: true,
+      // retained option context
+      retained: true,
+    },
+  },
+});
+`,
+      (editor) => {
+        editor.remove("test.coverage.all");
+        editor.remove("test.coverage.extensions");
+        editor.remove("test.coverage.ignoreEmptyLines");
+        editor.remove("test.coverage.experimentalAstAwareRemapping");
+      },
+    );
+
+    expect(result.files[0]?.output).toBe(`configure({
+  test: {
+    // keep this coverage context
+    coverage: {
+      // retained option context
+      retained: true,
+    },
+  },
+});
+`);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("plans separated and trailing removal runs from one object final state", async () => {
+    const separated = await editObject(
+      "configure({ first: 1, keepA: 2, third: 3, keepB: 4 });\n",
+      (editor) => {
+        editor.remove("first");
+        editor.remove("third");
+      },
+    );
+    expect(separated.files[0]?.output).toBe("configure({ keepA: 2, keepB: 4 });\n");
+    expect(separated.diagnostics).toEqual([]);
+
+    const trailing = await editObject(
+      "configure({ retained: 1, second: 2, third: 3 });\n",
+      (editor) => {
+        editor.remove("second");
+        editor.remove("third");
+      },
+    );
+    expect(trailing.files[0]?.output).toBe("configure({ retained: 1 });\n");
+    expect(trailing.diagnostics).toEqual([]);
   });
 });

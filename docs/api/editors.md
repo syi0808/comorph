@@ -156,6 +156,9 @@ interface ImportManager {
     source: string,
     options?: { typeOnly?: boolean },
   ): ImportBindingResult;
+  findDefault(source: string): ImportBindingResult;
+  findNamespace(source: string): ImportBindingResult;
+  removeDeclaration(source: string): void;
 }
 ```
 
@@ -166,16 +169,20 @@ remains a separate symbol operation.
 
 ### `ImportBindingHandle`
 
-Use `findNamed` when a migration needs to query a binding before editing its import or references.
+Use `findNamed`, `findDefault`, or `findNamespace` when a migration needs to query a binding before
+editing its import or references. `removeDeclaration(source)` removes every declaration for the
+source, including side-effect imports.
 
 ```ts
 type ImportBindingResult = ValueResult<ImportBindingHandle, "value"> | PathFailure;
 
 interface ImportBindingHandle {
-  imported(): string;
+  imported(): string | "default" | "*";
   local(): string;
   source(): string;
+  kind(): "named" | "default" | "namespace";
   typeOnly(): boolean;
+  remove(): ValueResult<void, "ok">;
   renameImported(name: string): ValueResult<void, "ok">;
   moveToSource(source: string): ValueResult<void, "ok">;
   references(): readonly ReferenceCapture[];
@@ -197,6 +204,11 @@ if (binding.local() === "SpyInstance") {
 `renameImported` changes the imported name. If the import has no alias, the local import name is
 updated too. If the import is aliased, the local name and references are preserved until you update
 references explicitly.
+
+`remove()` cleans up an import declaration when its last binding is removed. Binding edits and
+source-level declaration removal stay unchanged and report `patch.comment-sensitive` when the
+declaration or its trailing line comment carries comments. `renameImported()` applies only to named
+bindings; default and namespace handles can be removed, moved, or inspected.
 
 ## Object property capture
 
@@ -221,11 +233,16 @@ interface ObjectPropertyCapture {
   setValue(value: NodeInput): PropertyEditResult;
   remove(): PropertyEditResult;
   parentObject(): ObjectLikeCapture;
+  staticPath(): StaticPathResult;
 }
 ```
 
 Only static keys are edited safely. Computed keys raise a review diagnostic, and spread elements
 are not object-property matches.
+
+`staticPath()` returns `{ kind: "value", value }` for a static object chain. A computed key or a
+spread anywhere in the chain returns `unknown`; a duplicate key returns `ambiguous`. Properties
+outside an object chain also return `unknown`.
 
 ## `jsxProps`
 

@@ -137,13 +137,18 @@ export function planPatches<RawNode>(
     const segments = group
       .map((candidate) => effectiveRemoval(context.adapter, candidate.trace!))
       .filter((segment): segment is ObjectPathSegment => segment !== undefined);
-    const patch = removalPatchMany(context, effective.object, segments);
-    if (patch === undefined) {
+    const removalPlan = removalPatchMany(context, effective.object, segments);
+    if (removalPlan === undefined) {
       diagnostics.push(missingSpanDiagnostic(context.sourceFile.path, removal.path));
-    } else if (containsComment(context.sourceIndex.text(patch.range))) {
-      diagnostics.push(commentDiagnostic(context.sourceFile.path, patch.range));
+    } else if (
+      removalPlan.sensitiveRanges.some((range) => containsComment(context.sourceIndex.text(range)))
+    ) {
+      const range = removalPlan.sensitiveRanges.find((candidate) =>
+        containsComment(context.sourceIndex.text(candidate)),
+      )!;
+      diagnostics.push(commentDiagnostic(context.sourceFile.path, range));
     } else {
-      patches.push(patch);
+      patches.push(removalPlan.patch);
     }
     for (const command of group) consumed.add(command);
   }
@@ -393,46 +398,79 @@ function removalPatchMany<RawNode>(
   context: PatchPlannerContext<RawNode>,
   object: unknown,
   removed: readonly ObjectPathSegment[],
-): SourcePatch | undefined {
+): { patch: SourcePatch; sensitiveRanges: PatchRange[] } | undefined {
   const objectRange = nodeRange(context, object);
   if (objectRange === undefined) return undefined;
   const members = context.adapter.objectMembers(object as RawNode);
   const removedNodes = new Set(removed.map((segment) => segment.property));
-  const retained = members.filter((member) => !removedNodes.has(member.node));
-  const source = context.sourceIndex.text(objectRange);
-  const multiline = source.includes("\n");
-  const trailingComma = /,\s*}$/.test(source);
-  const memberSources: string[] = [];
-  for (const member of retained) {
+  const memberRanges: PatchRange[] = [];
+  for (const member of members) {
     const range = nodeRange(context, member.node);
     if (range === undefined) return undefined;
-    memberSources.push(context.sourceIndex.text(range));
+    memberRanges.push(range);
+  }
+  const removedIndexes = members
+    .map((member, index) => (removedNodes.has(member.node) ? index : -1))
+    .filter((index) => index >= 0);
+  if (removedIndexes.length === 0) {
+    return {
+      patch: { range: objectRange, replacement: context.sourceIndex.text(objectRange) },
+      sensitiveRanges: [],
+    };
   }
 
-  let replacement: string;
-  if (!multiline) {
-    const padded = /^\{\s/.test(source) || /\s}$/.test(source);
-    replacement =
-      memberSources.length === 0
-        ? padded
-          ? "{  }"
-          : "{}"
-        : `{${padded ? " " : ""}${memberSources.join(", ")}${trailingComma ? "," : ""}${padded ? " " : ""}}`;
-  } else {
-    const closingIndent = indentationAt(context.sourceIndex, objectRange.end - 1);
-    const firstRetained = retained[0];
-    const firstRange =
-      firstRetained === undefined ? undefined : nodeRange(context, firstRetained.node);
-    const memberIndent =
-      firstRange === undefined
-        ? `${closingIndent}  `
-        : indentationAt(context.sourceIndex, firstRange.start);
-    replacement =
-      memberSources.length === 0
-        ? `{\n${closingIndent}}`
-        : `{\n${memberIndent}${memberSources.join(`,\n${memberIndent}`)}${trailingComma ? "," : ""}\n${closingIndent}}`;
+  const runs: { first: number; last: number }[] = [];
+  for (const index of removedIndexes) {
+    const previous = runs.at(-1);
+    if (previous !== undefined && index === previous.last + 1) previous.last = index;
+    else runs.push({ first: index, last: index });
   }
-  return { range: objectRange, replacement };
+
+  const deletions: PatchRange[] = [];
+  for (const run of runs) {
+    const first = memberRanges[run.first];
+    const last = memberRanges[run.last];
+    if (first === undefined || last === undefined) return undefined;
+    const nextIndex = members.findIndex(
+      (member, index) => index > run.last && !removedNodes.has(member.node),
+    );
+    if (nextIndex >= 0) {
+      const next = memberRanges[nextIndex];
+      if (next === undefined) return undefined;
+      const gap = context.sourceIndex.text({ start: last.end, end: next.start });
+      const delimiter = /^,\s*/.exec(gap)?.[0] ?? "";
+      deletions.push({ start: first.start, end: last.end + delimiter.length });
+      continue;
+    }
+
+    const previousIndex = members
+      .map((member, index) => ({ member, index }))
+      .filter(({ member, index }) => index < run.first && !removedNodes.has(member.node))
+      .at(-1)?.index;
+    if (previousIndex !== undefined) {
+      const previous = memberRanges[previousIndex];
+      if (previous === undefined) return undefined;
+      const gap = context.sourceIndex.text({ start: previous.end, end: first.start });
+      const comma = gap.indexOf(",");
+      deletions.push({
+        start: comma < 0 ? first.start : previous.end + comma,
+        end: last.end,
+      });
+    } else {
+      deletions.push({ start: first.start, end: last.end });
+    }
+  }
+
+  let replacement = context.sourceIndex.text(objectRange);
+  for (const deletion of [...deletions].sort((left, right) => right.start - left.start)) {
+    const start = deletion.start - objectRange.start;
+    const end = deletion.end - objectRange.start;
+    replacement = replacement.slice(0, start) + replacement.slice(end);
+  }
+  return {
+    patch: { range: objectRange, replacement },
+    sensitiveRanges: deletions,
+  };
 }
 
 function insertionPatch<RawNode>(

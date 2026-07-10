@@ -52,6 +52,22 @@ query
   });
 ```
 
+For path-sensitive scanners, use the implicit `property` capture's conservative static path:
+
+```ts
+query
+  .find(objectProperty`${capture("key")}: ${capture("value")}`)
+  .where(({ property }) => {
+    const path = property.staticPath();
+    return path.kind === "value" && path.value === "test.deps.external";
+  })
+  .forEach(({ property }) => {
+    findings.push({ message: "deprecated option", range: property.span() });
+  });
+```
+
+Computed keys and spreads produce `unknown`; duplicate static keys produce `ambiguous`.
+
 ## `SourceQueryRoot`
 
 ```ts

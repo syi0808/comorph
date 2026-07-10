@@ -238,6 +238,13 @@ codemod("type-contract", ({ files }) => {
       binding.renameImported("MockInstance").valueOrSkip();
       binding.moveToSource("vitest/node").valueOrSkip();
       for (const reference of binding.references()) reference.replaceName("MockInstance");
+      const defaultBinding = manager.findDefault("pkg").valueOrSkip();
+      const namespaceBinding = manager.findNamespace("pkg").valueOrSkip();
+      expectType<Equal<typeof defaultBinding, import("comorph").ImportBindingHandle>>();
+      expectType<Equal<typeof namespaceBinding, import("comorph").ImportBindingHandle>>();
+      defaultBinding.remove().valueOrSkip();
+      namespaceBinding.kind();
+      manager.removeDeclaration("legacy-pkg");
     });
 });
 
@@ -252,6 +259,9 @@ expectType<Equal<typeof hasReadonlyMatch, boolean>>();
 expectType<Equal<typeof readonlyMatchCount, number>>();
 readonlyMatched.forEach(({ value }) => {
   expectType<Equal<typeof value, ExpressionCapture>>();
+});
+readonlyQuery.find(objectProperty`poolOptions: ${capture("value")}`).forEach(({ property }) => {
+  expectType<Equal<ReturnType<typeof property.staticPath>, import("comorph").StaticPathResult>>();
 });
 
 const stringBuilder = expr`value(${"text"})`;

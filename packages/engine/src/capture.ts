@@ -20,6 +20,7 @@ import type {
   NodeListCapture,
   ObjectLikeCapture,
   ObjectPropertyCapture,
+  StaticPathResult,
   OptionalCapture,
   PropertyEditResult,
   ReplaceImportInput,
@@ -627,6 +628,51 @@ export class RuntimeObjectPropertyCapture<RawNode>
       throw new TypeError("Object property has no parent object.");
     }
     return new RuntimeExpressionCapture(parent, this.file, runtime);
+  }
+
+  staticPath(): StaticPathResult {
+    const runtime = this[captureRuntime];
+    const segments: string[] = [];
+    let property: RawNode = this.node;
+
+    while (true) {
+      if (!runtime.adapter.isProperty(property) || runtime.adapter.propertyComputed(property)) {
+        return { kind: "unknown" };
+      }
+      const keyNode = runtime.adapter.propertyKey(property);
+      const key =
+        keyNode === undefined
+          ? undefined
+          : (runtime.adapter.identifierName(keyNode) ??
+            runtime.adapter.stringLiteralValue(keyNode));
+      if (key === undefined) return { kind: "unknown" };
+
+      const object = runtime.parentMap?.parentOf(property);
+      if (object === undefined || !runtime.adapter.isObjectExpression(object)) {
+        return { kind: "unknown" };
+      }
+      const members = runtime.adapter.objectMembers(object);
+      if (members.some((member) => member.kind === "spread")) return { kind: "unknown" };
+      const duplicates = members.filter((member) => {
+        if (member.kind !== "property" || member.computed) return false;
+        return (
+          (runtime.adapter.identifierName(member.key) ??
+            runtime.adapter.stringLiteralValue(member.key)) === key
+        );
+      });
+      if (duplicates.length > 1) return { kind: "ambiguous" };
+      segments.unshift(key);
+
+      const container = runtime.parentMap?.parentOf(object);
+      if (
+        container === undefined ||
+        !runtime.adapter.isProperty(container) ||
+        runtime.adapter.propertyValue(container) !== object
+      ) {
+        return { kind: "value", value: segments.join(".") };
+      }
+      property = container;
+    }
   }
 
   private assertStaticKey(): void {

@@ -145,6 +145,7 @@ export type {
   ReferencePositionHint,
   Span,
   StatementCapture,
+  StaticPathResult,
   SymbolContext,
   TemplateNode,
   VariableDeclarationNode,

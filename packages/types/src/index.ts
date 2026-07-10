@@ -31,6 +31,7 @@ export type {
   ReferenceKind,
   ReferencePositionHint,
   StatementCapture,
+  StaticPathResult,
   SymbolContext,
   TemplateNode,
   DomainValue,

@@ -97,6 +97,11 @@ export interface ObjectLikeCapture<RawNode = unknown> extends ExpressionCapture<
   readonly objectLikeBrand: true;
 }
 
+export type StaticPathResult =
+  | { kind: "value"; value: string }
+  | { kind: "unknown" }
+  | { kind: "ambiguous" };
+
 export interface ObjectPropertyCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly objectPropertyBrand: true;
   key(): string | undefined;
@@ -105,6 +110,7 @@ export interface ObjectPropertyCapture<RawNode = unknown> extends NodeCapture<Ra
   setValue(value: NodeInput): PropertyEditResult;
   remove(): PropertyEditResult;
   parentObject(): ObjectLikeCapture<RawNode>;
+  staticPath(): StaticPathResult;
 }
 
 export interface PropertyEditResult {
