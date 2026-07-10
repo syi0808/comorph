@@ -1,0 +1,4 @@
+interface:
+  display_name: "Improve Comorph"
+  short_description: "Orchestrate verified Comorph improvements end to end"
+  default_prompt: "Use $improve-comorph to carry a Comorph blocker through audit, design, implementation, validation, and durable documentation."
