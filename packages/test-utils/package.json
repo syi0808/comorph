@@ -1,6 +1,6 @@
 {
   "name": "@comorph/test-utils",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "author": "Yein Sung <syi778800@gmail.com>",
   "repository": "https://github.com/syi0808/comorph/packages/test-utils",
   "type": "module",
