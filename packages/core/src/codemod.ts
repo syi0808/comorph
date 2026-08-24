@@ -16,25 +16,20 @@ export interface CodemodModule {
   setup(context: CodemodContext): void;
 }
 
-export function codemod(
-  name: string,
-  setup: (context: CodemodContext) => void,
-): CodemodModule {
+export function codemod(name: string, setup: (context: CodemodContext) => void): CodemodModule {
   if (name.trim().length === 0) {
     throw new TypeError("A codemod name must not be empty.");
   }
   return { name, setup };
 }
 
-export function createCodemodContext(
-  registry: TransformRegistry,
-): CodemodContext {
+export function createCodemodContext(registry: TransformRegistry): CodemodContext {
   return {
     files: createFileSelector(registry),
     report: {
       diagnostic(diagnostic) {
         registry.addDiagnostic(diagnostic);
-      }
-    }
+      },
+    },
   };
 }

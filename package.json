@@ -23,14 +23,14 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxfmt": "^0.57.0",
-    "oxlint": "^1.72.0",
-    "turbo": "^2.10.2",
+    "oxfmt": "^0.62.0",
+    "oxlint": "^1.77.0",
+    "turbo": "^2.10.11",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@11.5.2"
+  "packageManager": "pnpm@11.23.0"
 }

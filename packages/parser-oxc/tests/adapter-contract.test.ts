@@ -21,9 +21,7 @@ consume(object.plain, object["quoted"], null, false);
 
   it("adapts identifiers, literals, calls, and member expressions", () => {
     const identifier = node("Identifier", (item) => item.name === "consume");
-    const stringLiteral = nodes.find(
-      (item) => oxcAstAdapter.literalValue(item) === "text",
-    )!;
+    const stringLiteral = nodes.find((item) => oxcAstAdapter.literalValue(item) === "text")!;
     const call = node("CallExpression");
     const members = nodes.filter((item) => item.type === "MemberExpression");
 
@@ -53,55 +51,45 @@ consume(object.plain, object["quoted"], null, false);
       "property",
       "property",
       "property",
-      "spread"
+      "spread",
     ]);
     const computed = members[2]!;
     const shorthand = members[3]!;
     const spread = members[4]!;
-    expect(
-      computed.kind === "property" && oxcAstAdapter.propertyComputed(computed.node),
-    ).toBe(true);
-    expect(
-      shorthand.kind === "property" &&
-        oxcAstAdapter.propertyShorthand(shorthand.node),
-    ).toBe(true);
-    expect(
-      shorthand.kind === "property" &&
-        oxcAstAdapter.propertyKey(shorthand.node)?.type,
-    ).toBe("Identifier");
-    expect(
-      shorthand.kind === "property" &&
-        oxcAstAdapter.propertyValue(shorthand.node)?.type,
-    ).toBe("Identifier");
-    expect(spread.kind === "spread" && oxcAstAdapter.isSpreadElement(spread.node)).toBe(
+    expect(computed.kind === "property" && oxcAstAdapter.propertyComputed(computed.node)).toBe(
       true,
     );
-    expect(
-      spread.kind === "spread" && oxcAstAdapter.spreadArgument(spread.node)?.type,
-    ).toBe("Identifier");
+    expect(shorthand.kind === "property" && oxcAstAdapter.propertyShorthand(shorthand.node)).toBe(
+      true,
+    );
+    expect(shorthand.kind === "property" && oxcAstAdapter.propertyKey(shorthand.node)?.type).toBe(
+      "Identifier",
+    );
+    expect(shorthand.kind === "property" && oxcAstAdapter.propertyValue(shorthand.node)?.type).toBe(
+      "Identifier",
+    );
+    expect(spread.kind === "spread" && oxcAstAdapter.isSpreadElement(spread.node)).toBe(true);
+    expect(spread.kind === "spread" && oxcAstAdapter.spreadArgument(spread.node)?.type).toBe(
+      "Identifier",
+    );
     expect(oxcAstAdapter.objectMembers(parsed.file.ast)).toEqual([]);
   });
 
   it("normalizes import declarations and specifiers", () => {
     const imports = nodes.filter((item) => item.type === "ImportDeclaration");
-    expect(imports.map((item) => oxcAstAdapter.importSource(item))).toEqual([
-      "pkg",
-      "other"
-    ]);
-    const specifiers = imports.flatMap((item) =>
-      [...oxcAstAdapter.importSpecifiers(item)],
-    );
+    expect(imports.map((item) => oxcAstAdapter.importSource(item))).toEqual(["pkg", "other"]);
+    const specifiers = imports.flatMap((item) => [...oxcAstAdapter.importSpecifiers(item)]);
     expect(specifiers.map((item) => oxcAstAdapter.importSpecifierKind?.(item))).toEqual([
       "default",
       "named",
-      "namespace"
+      "namespace",
     ]);
-    expect(
-      specifiers.map((item) => oxcAstAdapter.importSpecifierLocalName?.(item)),
-    ).toEqual(["defaultValue", "local", "namespace"]);
-    expect(oxcAstAdapter.importSpecifierImportedName?.(specifiers[1]!)).toBe(
-      "named",
-    );
+    expect(specifiers.map((item) => oxcAstAdapter.importSpecifierLocalName?.(item))).toEqual([
+      "defaultValue",
+      "local",
+      "namespace",
+    ]);
+    expect(oxcAstAdapter.importSpecifierImportedName?.(specifiers[1]!)).toBe("named");
     expect(oxcAstAdapter.importSource(parsed.file.ast)).toBeUndefined();
   });
 
@@ -120,44 +108,25 @@ consume(object.plain, object["quoted"], null, false);
         const arrow = ({ value: renamed = 1, ...rest }, [item]) => item;
         const named = function internal(...args) {};
         try {} catch (error) {}
-      `
+      `,
     });
     const scopedNodes = [...walk(scoped.file.ast)];
     const program = scoped.file.ast;
     const outer = scopedNodes.find(
       (item) =>
-        item.type === "FunctionDeclaration" &&
-        (item.id as OxcNode | undefined)?.name === "outer",
+        item.type === "FunctionDeclaration" && (item.id as OxcNode | undefined)?.name === "outer",
     )!;
-    const arrow = scopedNodes.find(
-      (item) => item.type === "ArrowFunctionExpression",
-    )!;
-    const named = scopedNodes.find(
-      (item) => item.type === "FunctionExpression",
-    )!;
+    const arrow = scopedNodes.find((item) => item.type === "ArrowFunctionExpression")!;
+    const named = scopedNodes.find((item) => item.type === "FunctionExpression")!;
     const catchClause = scopedNodes.find((item) => item.type === "CatchClause")!;
     const blocks = scopedNodes.filter((item) => item.type === "BlockStatement");
 
-    expect(oxcAstAdapter.scopeBindings?.(program)).toEqual([
-      "outer",
-      "arrow",
-      "named"
-    ]);
+    expect(oxcAstAdapter.scopeBindings?.(program)).toEqual(["outer", "arrow", "named"]);
     expect(oxcAstAdapter.scopeBindings?.(outer)).toEqual(["parameter"]);
     expect(oxcAstAdapter.scopeBindings?.(blocks[0]!)).toEqual(["local"]);
-    expect(oxcAstAdapter.scopeBindings?.(blocks[1]!)).toEqual([
-      "nested",
-      "LocalClass"
-    ]);
-    expect(oxcAstAdapter.scopeBindings?.(arrow)).toEqual([
-      "renamed",
-      "rest",
-      "item"
-    ]);
-    expect(oxcAstAdapter.scopeBindings?.(named)).toEqual([
-      "args",
-      "internal"
-    ]);
+    expect(oxcAstAdapter.scopeBindings?.(blocks[1]!)).toEqual(["nested", "LocalClass"]);
+    expect(oxcAstAdapter.scopeBindings?.(arrow)).toEqual(["renamed", "rest", "item"]);
+    expect(oxcAstAdapter.scopeBindings?.(named)).toEqual(["args", "internal"]);
     expect(oxcAstAdapter.scopeBindings?.(catchClause)).toEqual(["error"]);
     expect(oxcAstAdapter.scopeBindings?.(node("Identifier"))).toBeUndefined();
   });
@@ -170,11 +139,13 @@ consume(object.plain, object["quoted"], null, false);
     expect(oxcAstAdapter.span(object)).toEqual({
       start: object.range?.[0],
       end: object.range?.[1],
-      unit: "utf16-code-unit"
+      unit: "utf16-code-unit",
     });
-    expect(
-      oxcAstAdapter.span({ type: "Identifier", start: 1, end: 2 }),
-    ).toEqual({ start: 1, end: 2, unit: "utf16-code-unit" });
+    expect(oxcAstAdapter.span({ type: "Identifier", start: 1, end: 2 })).toEqual({
+      start: 1,
+      end: 2,
+      unit: "utf16-code-unit",
+    });
     expect(oxcAstAdapter.span({ type: "Identifier" })).toBeUndefined();
     expect(oxcAstAdapter.shallowEqual?.(object, object)).toBe(true);
     expect(
@@ -185,10 +156,7 @@ consume(object.plain, object["quoted"], null, false);
     ).toBe(false);
   });
 
-  function node(
-    type: string,
-    predicate: (item: OxcNode) => boolean = () => true,
-  ): OxcNode {
+  function node(type: string, predicate: (item: OxcNode) => boolean = () => true): OxcNode {
     return nodes.find((item) => item.type === type && predicate(item))!;
   }
 

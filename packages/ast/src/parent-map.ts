@@ -35,6 +35,6 @@ export function createParentMap<RawNode>(
     },
     childrenOf(node) {
       return children.get(node) ?? [];
-    }
+    },
   };
 }

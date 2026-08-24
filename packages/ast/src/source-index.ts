@@ -55,7 +55,7 @@ export function createSourceIndex(source: string): SourceIndex {
         throw new RangeError(`Range start ${start} is after end ${end}.`);
       }
       return source.slice(start, end);
-    }
+    },
   };
 }
 

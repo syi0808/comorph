@@ -1,8 +1,4 @@
-import {
-  EditSession,
-  getCurrentEditSession,
-  withEditSession
-} from "@comorph/edit";
+import { EditSession, getCurrentEditSession, withEditSession } from "@comorph/edit";
 import { describe, expect, it } from "vitest";
 
 describe("EditSession", () => {
@@ -12,7 +8,7 @@ describe("EditSession", () => {
       getCurrentEditSession().addCommand({
         kind: "object.remove-property",
         path: "old",
-        target: {}
+        target: {},
       });
     });
     expect(session.commit()).toHaveLength(1);
@@ -34,7 +30,7 @@ describe("EditSession", () => {
     session.addCommand({
       kind: "object.remove-property",
       path: "old",
-      target: {}
+      target: {},
     });
     session.rollback();
     expect(session.commit()).toEqual([]);

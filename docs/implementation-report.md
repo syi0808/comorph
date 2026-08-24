@@ -59,37 +59,37 @@ hello.world -> helloWorld
 
 MVP에서 실제로 발생하는 주요 코드는 다음과 같다.
 
-| 코드 | 조건 |
-| --- | --- |
-| `capture.duplicate-name` | pattern tree에서 capture 이름 중복 |
-| `path.missing` | source path 없음 |
-| `path.from-spread` | 값이 spread에서 왔을 가능성 |
-| `path.overridden-by-spread` | 뒤쪽 spread가 값을 덮을 가능성 |
-| `path.dynamic` | computed key를 정적으로 결정할 수 없음 |
-| `path.ambiguous` | 같은 key가 여러 번 선언됨 |
-| `path.target-exists` | set 대상이 이미 존재 |
-| `path.unsupported` | 현재 resolver 범위를 벗어남 |
-| `patch.missing-span` | patch 위치를 확정할 수 없음 |
-| `patch.comment-sensitive` | comment 보존을 확신할 수 없음 |
-| `engine.parse-error` | 입력 parse 실패 |
-| `engine.internal-error` | transform 또는 patch 실행 오류 |
+| 코드                        | 조건                                   |
+| --------------------------- | -------------------------------------- |
+| `capture.duplicate-name`    | pattern tree에서 capture 이름 중복     |
+| `path.missing`              | source path 없음                       |
+| `path.from-spread`          | 값이 spread에서 왔을 가능성            |
+| `path.overridden-by-spread` | 뒤쪽 spread가 값을 덮을 가능성         |
+| `path.dynamic`              | computed key를 정적으로 결정할 수 없음 |
+| `path.ambiguous`            | 같은 key가 여러 번 선언됨              |
+| `path.target-exists`        | set 대상이 이미 존재                   |
+| `path.unsupported`          | 현재 resolver 범위를 벗어남            |
+| `patch.missing-span`        | patch 위치를 확정할 수 없음            |
+| `patch.comment-sensitive`   | comment 보존을 확신할 수 없음          |
+| `engine.parse-error`        | 입력 parse 실패                        |
+| `engine.internal-error`     | transform 또는 patch 실행 오류         |
 
 ## 테스트 근거
 
 2026-07-02 기준 검증 결과:
 
-| 검사 | 결과 |
-| --- | --- |
-| 단위 및 통합 | 13 files, 67 tests 통과 |
-| E2E | 1 file, 2 tests 통과 |
-| 전체 coverage 실행 | 14 files, 69 tests 통과 |
-| statement coverage | 88.01% |
-| branch coverage | 77.06% |
-| function coverage | 93.68% |
-| line coverage | 91.80% |
-| strict typecheck | 통과 |
-| package build | 11 packages 통과 |
-| 빌드 산출물 smoke test | 통과 |
+| 검사                   | 결과                    |
+| ---------------------- | ----------------------- |
+| 단위 및 통합           | 13 files, 67 tests 통과 |
+| E2E                    | 1 file, 2 tests 통과    |
+| 전체 coverage 실행     | 14 files, 69 tests 통과 |
+| statement coverage     | 88.01%                  |
+| branch coverage        | 77.06%                  |
+| function coverage      | 93.68%                  |
+| line coverage          | 91.80%                  |
+| strict typecheck       | 통과                    |
+| package build          | 11 packages 통과        |
+| 빌드 산출물 smoke test | 통과                    |
 
 테스트에는 UTF-8 byte와 UTF-16 offset 변환, non-ASCII source patch, duplicate capture, nested capture, import source 조건, transaction rollback, object path의 성공/실패 분기, comma/indentation 유지, comment-sensitive 처리, parse 실패, public facade E2E가 포함된다.
 

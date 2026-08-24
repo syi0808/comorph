@@ -15,15 +15,11 @@ AST를 직접 조작하지 않고 typed domain object를 통해 안전하게 수
 대표 DX:
 
 ```ts
-import {
-  codemod,
-  call,
-  capture,
-  object,
-} from "comorph";
+import { codemod, call, capture, object } from "comorph";
 
 export default codemod("config-hello-world", ({ files }) => {
-  files.ts()
+  files
+    .ts()
     .find(call`defineConfig(${capture.objectLike("config")})`)
     .where(({ defineConfig }) => {
       return defineConfig.importedFrom("vite");
@@ -416,9 +412,7 @@ cfg.set("helloWorld", value);
 parser마다 offset 단위가 다를 수 있다.
 
 ```ts
-export type OffsetUnit =
-  | "utf8-byte"
-  | "utf16-code-unit";
+export type OffsetUnit = "utf8-byte" | "utf16-code-unit";
 
 export interface Span {
   start: number;
@@ -483,9 +477,7 @@ export interface SourceFile<RawNode = unknown> {
 ### `span.ts`
 
 ```ts
-export type OffsetUnit =
-  | "utf8-byte"
-  | "utf16-code-unit";
+export type OffsetUnit = "utf8-byte" | "utf16-code-unit";
 
 export interface Span {
   start: number;
@@ -504,21 +496,12 @@ export interface PatchRange {
 ### `diagnostic.ts`
 
 ```ts
-export type DiagnosticSeverity =
-  | "changed"
-  | "skipped"
-  | "review"
-  | "failed";
+export type DiagnosticSeverity = "changed" | "skipped" | "review" | "failed";
 
-export type DiagnosticConfidence =
-  | "safe"
-  | "likely-safe"
-  | "needs-review"
-  | "unsafe";
+export type DiagnosticConfidence = "safe" | "likely-safe" | "needs-review" | "unsafe";
 
 export type DiagnosticCode =
   | "capture.duplicate-name"
-
   | "path.missing"
   | "path.from-spread"
   | "path.overridden-by-spread"
@@ -526,22 +509,18 @@ export type DiagnosticCode =
   | "path.ambiguous"
   | "path.unsupported"
   | "path.target-exists"
-
   | "object.not-object-like"
   | "object.multiple-consumers"
   | "object.imported-object"
   | "object.function-return"
   | "object.conditional"
-
   | "jsx.props.missing"
   | "jsx.props.from-spread"
   | "jsx.props.spread-after-explicit"
   | "jsx.props.target-exists"
-
   | "import.target-exists"
   | "import.name-conflict"
   | "import.unsupported"
-
   | "patch.missing-span"
   | "patch.comment-sensitive"
   | "engine.internal-error";
@@ -587,41 +566,34 @@ export interface NodeCapture<RawNode = unknown> {
   replaceWith(value: unknown): void;
 }
 
-export interface ExpressionCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface ExpressionCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   expression(): RawNode;
   structurallyEquals(other: ExpressionCapture<RawNode>): boolean;
 }
 
-export interface ObjectLikeCapture<RawNode = unknown>
-  extends ExpressionCapture<RawNode> {
+export interface ObjectLikeCapture<RawNode = unknown> extends ExpressionCapture<RawNode> {
   readonly objectLikeBrand: unique symbol;
 }
 
-export interface JsxPropsCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface JsxPropsCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly jsxPropsBrand: unique symbol;
 }
 
-export interface JsxChildrenCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface JsxChildrenCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly jsxChildrenBrand: unique symbol;
 }
 
-export interface ImportSpecifiersCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface ImportSpecifiersCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   named(): ImportSpecifierCapture<RawNode>[];
 }
 
-export interface ImportSpecifierCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface ImportSpecifierCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   importedName(): string;
   localName(): string;
   remove(): void;
 }
 
-export interface ImportSourceCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface ImportSourceCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   value(): string;
 }
 
@@ -646,13 +618,7 @@ export interface Pattern<Captures extends CaptureMap> {
   readonly compiled?: unknown;
 }
 
-export type PatternKind =
-  | "call"
-  | "expr"
-  | "stmt"
-  | "jsx"
-  | "objectExpr"
-  | "importDecl";
+export type PatternKind = "call" | "expr" | "stmt" | "jsx" | "objectExpr" | "importDecl";
 
 export interface PatternPart {
   readonly kind: string;
@@ -669,10 +635,7 @@ export interface Capture<
   readonly innerCaptures?: InnerCaptures;
 }
 
-export type PatternCaptures<P> =
-  P extends Pattern<infer C>
-    ? C
-    : never;
+export type PatternCaptures<P> = P extends Pattern<infer C> ? C : never;
 ```
 
 ---
@@ -682,10 +645,7 @@ export type PatternCaptures<P> =
 ### `AstAdapter`
 
 ```ts
-import type {
-  SourceFile,
-  Span,
-} from "@comorph/types";
+import type { SourceFile, Span } from "@comorph/types";
 
 export interface AstAdapter<RawNode = unknown> {
   name: string;
@@ -701,9 +661,7 @@ export interface AstAdapter<RawNode = unknown> {
   identifierName(node: RawNode): string | undefined;
 
   isLiteral(node: RawNode): boolean;
-  literalValue(
-    node: RawNode,
-  ): string | number | boolean | null | undefined;
+  literalValue(node: RawNode): string | number | boolean | null | undefined;
 
   isStringLiteral(node: RawNode): boolean;
   stringLiteralValue(node: RawNode): string | undefined;
@@ -768,10 +726,7 @@ export type ObjectMember<RawNode> =
 ### `NodeHandle`
 
 ```ts
-import type {
-  SourceFile,
-  Span,
-} from "@comorph/types";
+import type { SourceFile, Span } from "@comorph/types";
 import type { AstAdapter } from "./adapter";
 
 export interface NodeHandle<RawNode = unknown> {
@@ -790,10 +745,7 @@ export interface NodeHandle<RawNode = unknown> {
 ### `SourceIndex`
 
 ```ts
-import type {
-  Span,
-  PatchRange,
-} from "@comorph/types";
+import type { Span, PatchRange } from "@comorph/types";
 
 export interface SourceIndex {
   toPatchRange(span: Span): PatchRange;
@@ -832,10 +784,7 @@ function isAsciiOnly(source: string): boolean {
 ### `ParserAdapter`
 
 ```ts
-import type {
-  SourceFile,
-  Diagnostic,
-} from "@comorph/types";
+import type { SourceFile, Diagnostic } from "@comorph/types";
 import type { AstAdapter } from "@comorph/ast";
 
 export interface ParserAdapter<RawNode = unknown> {
@@ -883,11 +832,7 @@ OXC는 기본 parser backend다.
 ### Parser skeleton
 
 ```ts
-import type {
-  ParserAdapter,
-  ParseInput,
-  ParseResult,
-} from "@comorph/engine";
+import type { ParserAdapter, ParseInput, ParseResult } from "@comorph/engine";
 import { oxcAstAdapter } from "./adapter";
 
 export function createOxcParser(): ParserAdapter<OxcNode> {
@@ -919,13 +864,8 @@ export function createOxcParser(): ParserAdapter<OxcNode> {
 ### OXC span adapter
 
 ```ts
-import type {
-  Span,
-} from "@comorph/types";
-import type {
-  AstAdapter,
-  ObjectMember,
-} from "@comorph/ast";
+import type { Span } from "@comorph/types";
+import type { AstAdapter, ObjectMember } from "@comorph/ast";
 
 export const oxcAstAdapter: AstAdapter<OxcNode> = {
   name: "oxc",
@@ -935,10 +875,7 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   },
 
   span(node): Span | undefined {
-    if (
-      typeof node.start === "number" &&
-      typeof node.end === "number"
-    ) {
+    if (typeof node.start === "number" && typeof node.end === "number") {
       return {
         start: node.start,
         end: node.end,
@@ -994,9 +931,7 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   },
 
   stringLiteralValue(node) {
-    return node.type === "Literal" && typeof node.value === "string"
-      ? node.value
-      : undefined;
+    return node.type === "Literal" && typeof node.value === "string" ? node.value : undefined;
   },
 
   isObjectExpression(node) {
@@ -1095,9 +1030,7 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   },
 
   importSpecifiers(node) {
-    return node.type === "ImportDeclaration"
-      ? node.specifiers ?? []
-      : [];
+    return node.type === "ImportDeclaration" ? (node.specifiers ?? []) : [];
   },
 
   isJsxElement(node) {
@@ -1105,9 +1038,7 @@ export const oxcAstAdapter: AstAdapter<OxcNode> = {
   },
 
   jsxOpeningElement(node) {
-    return node.type === "JSXElement"
-      ? node.openingElement
-      : undefined;
+    return node.type === "JSXElement" ? node.openingElement : undefined;
   },
 
   jsxElementName(node) {
@@ -1137,7 +1068,7 @@ capture name은 pattern tree 전체에서 전역 유일해야 한다.
 금지:
 
 ```ts
-expr`${capture("x")} + ${capture("x")}`
+expr`${capture("x")} + ${capture("x")}`;
 ```
 
 금지:
@@ -1161,7 +1092,8 @@ capture.node(
 동일성 비교는 capture 중복으로 표현하지 않는다.
 
 ```ts
-files.ts()
+files
+  .ts()
   .find(expr`${capture("left")} + ${capture("right")}`)
   .where(({ left, right }) => {
     return left.structurallyEquals(right);
@@ -1189,9 +1121,7 @@ import type {
   OptionalCapture,
 } from "@comorph/types";
 
-function createCapture<Name extends string, Value>(
-  name: Name,
-): Capture<Name, Value> {
+function createCapture<Name extends string, Value>(name: Name): Capture<Name, Value> {
   return {
     kind: "capture",
     name,
@@ -1199,15 +1129,11 @@ function createCapture<Name extends string, Value>(
 }
 
 export const capture = Object.assign(
-  function capture<Name extends string>(
-    name: Name,
-  ): Capture<Name, ExpressionCapture> {
+  function capture<Name extends string>(name: Name): Capture<Name, ExpressionCapture> {
     return createCapture<Name, ExpressionCapture>(name);
   },
   {
-    expression<Name extends string>(
-      name: Name,
-    ): Capture<Name, ExpressionCapture> {
+    expression<Name extends string>(name: Name): Capture<Name, ExpressionCapture> {
       return createCapture<Name, ExpressionCapture>(name);
     },
 
@@ -1222,39 +1148,27 @@ export const capture = Object.assign(
       } as Capture<Name, NodeCapture, P["captures"]>;
     },
 
-    objectLike<Name extends string>(
-      name: Name,
-    ): Capture<Name, ObjectLikeCapture> {
+    objectLike<Name extends string>(name: Name): Capture<Name, ObjectLikeCapture> {
       return createCapture<Name, ObjectLikeCapture>(name);
     },
 
-    props<Name extends string>(
-      name: Name,
-    ): Capture<Name, JsxPropsCapture> {
+    props<Name extends string>(name: Name): Capture<Name, JsxPropsCapture> {
       return createCapture<Name, JsxPropsCapture>(name);
     },
 
-    children<Name extends string>(
-      name: Name,
-    ): Capture<Name, JsxChildrenCapture> {
+    children<Name extends string>(name: Name): Capture<Name, JsxChildrenCapture> {
       return createCapture<Name, JsxChildrenCapture>(name);
     },
 
-    imports<Name extends string>(
-      name: Name,
-    ): Capture<Name, ImportSpecifiersCapture> {
+    imports<Name extends string>(name: Name): Capture<Name, ImportSpecifiersCapture> {
       return createCapture<Name, ImportSpecifiersCapture>(name);
     },
 
-    source<Name extends string>(
-      name: Name,
-    ): Capture<Name, ImportSourceCapture> {
+    source<Name extends string>(name: Name): Capture<Name, ImportSourceCapture> {
       return createCapture<Name, ImportSourceCapture>(name);
     },
 
-    optional<Name extends string>(
-      name: Name,
-    ): Capture<Name, OptionalCapture<ExpressionCapture>> {
+    optional<Name extends string>(name: Name): Capture<Name, OptionalCapture<ExpressionCapture>> {
       return createCapture<Name, OptionalCapture<ExpressionCapture>>(name);
     },
   },
@@ -1266,28 +1180,21 @@ export const capture = Object.assign(
 ### `tags.ts`
 
 ```ts
-import type {
-  Capture,
-  CaptureMap,
-  Pattern,
-  PatternKind,
-  PatternPart,
-} from "@comorph/types";
+import type { Capture, CaptureMap, Pattern, PatternKind, PatternPart } from "@comorph/types";
 import { assertUniqueCaptureNames } from "./duplicate";
 
-type UnionToIntersection<U> =
-  (U extends any ? (arg: U) => void : never) extends
-    (arg: infer I) => void
-      ? I
-      : never;
+type UnionToIntersection<U> = (U extends any ? (arg: U) => void : never) extends (
+  arg: infer I,
+) => void
+  ? I
+  : never;
 
 type CapturesOfPart<Part> =
-  Part extends Capture<infer Name, infer Value, infer Inner>
-    ? { [K in Name]: Value } & Inner
-    : {};
+  Part extends Capture<infer Name, infer Value, infer Inner> ? { [K in Name]: Value } & Inner : {};
 
-type InferCaptures<Parts extends readonly unknown[]> =
-  UnionToIntersection<CapturesOfPart<Parts[number]>>;
+type InferCaptures<Parts extends readonly unknown[]> = UnionToIntersection<
+  CapturesOfPart<Parts[number]>
+>;
 
 function createPattern<Parts extends readonly PatternPart[]>(
   patternKind: PatternKind,
@@ -1392,10 +1299,7 @@ export function importDecl<Parts extends readonly PatternPart[]>(
 ### `codemod.ts`
 
 ```ts
-import {
-  createFileSelector,
-  type FileSelector,
-} from "./files";
+import { createFileSelector, type FileSelector } from "./files";
 import { TransformRegistry } from "./registry";
 import type { Diagnostic } from "@comorph/types";
 
@@ -1413,19 +1317,14 @@ export interface CodemodModule {
   setup(ctx: CodemodContext): void;
 }
 
-export function codemod(
-  name: string,
-  setup: (ctx: CodemodContext) => void,
-): CodemodModule {
+export function codemod(name: string, setup: (ctx: CodemodContext) => void): CodemodModule {
   return {
     name,
     setup,
   };
 }
 
-export function createCodemodContext(
-  registry: TransformRegistry,
-): CodemodContext {
+export function createCodemodContext(registry: TransformRegistry): CodemodContext {
   return {
     files: createFileSelector(registry),
     report: {
@@ -1442,27 +1341,18 @@ export function createCodemodContext(
 ### `query.ts`
 
 ```ts
-import type {
-  CaptureMap,
-  Pattern,
-  PatternCaptures,
-  DiagnosticInput,
-} from "@comorph/types";
+import type { CaptureMap, Pattern, PatternCaptures, DiagnosticInput } from "@comorph/types";
 import type { TransformRegistry } from "./registry";
 
 export interface SourceQueryRoot {
   use(policy: unknown): SourceQueryRoot;
 
-  find<P extends Pattern<any>>(
-    pattern: P,
-  ): MatchedQuery<PatternCaptures<P>>;
+  find<P extends Pattern<any>>(pattern: P): MatchedQuery<PatternCaptures<P>>;
 }
 
-export type WhereContext<Captures extends CaptureMap> =
-  Captures & SemanticContext;
+export type WhereContext<Captures extends CaptureMap> = Captures & SemanticContext;
 
-export type EditContext<Captures extends CaptureMap> =
-  Captures & EditControlContext;
+export type EditContext<Captures extends CaptureMap> = Captures & EditControlContext;
 
 export interface SemanticContext {
   [symbolName: string]: unknown;
@@ -1476,13 +1366,9 @@ export interface EditControlContext {
 }
 
 export interface MatchedQuery<Captures extends CaptureMap> {
-  where(
-    predicate: (ctx: WhereContext<Captures>) => boolean,
-  ): MatchedQuery<Captures>;
+  where(predicate: (ctx: WhereContext<Captures>) => boolean): MatchedQuery<Captures>;
 
-  edit(
-    transform: (ctx: EditContext<Captures>) => void,
-  ): void;
+  edit(transform: (ctx: EditContext<Captures>) => void): void;
 }
 ```
 
@@ -1577,10 +1463,7 @@ export function getCurrentEditSession(): EditSession {
   return currentSession;
 }
 
-export function withEditSession<T>(
-  session: EditSession,
-  fn: () => T,
-): T {
+export function withEditSession<T>(session: EditSession, fn: () => T): T {
   const previous = currentSession;
   currentSession = session;
 
@@ -1638,10 +1521,7 @@ export class FailEditSignal {
   constructor(readonly diagnostic: Diagnostic) {}
 }
 
-export type EditSignal =
-  | SkipEditSignal
-  | ReviewEditSignal
-  | FailEditSignal;
+export type EditSignal = SkipEditSignal | ReviewEditSignal | FailEditSignal;
 
 export function isEditSignal(error: unknown): error is EditSignal {
   return (
@@ -1726,15 +1606,8 @@ export const policy = {
 ### `result.ts`
 
 ```ts
-import type {
-  Diagnostic,
-  ExpressionCapture,
-} from "@comorph/types";
-import {
-  SkipEditSignal,
-  ReviewEditSignal,
-  FailEditSignal,
-} from "@comorph/edit";
+import type { Diagnostic, ExpressionCapture } from "@comorph/types";
+import { SkipEditSignal, ReviewEditSignal, FailEditSignal } from "@comorph/edit";
 
 export interface ValueResult<T> {
   readonly kind: string;
@@ -1753,16 +1626,10 @@ export interface TakenValue extends ValueResult<TakenValue> {
 }
 
 export interface PathOrigin {
-  kind:
-    | "direct-property"
-    | "shorthand-property"
-    | "static-computed-property"
-    | "const-object";
+  kind: "direct-property" | "shorthand-property" | "static-computed-property" | "const-object";
 }
 
-export type PathTakeResult =
-  | TakenValue
-  | PathFailure;
+export type PathTakeResult = TakenValue | PathFailure;
 
 export type PathFailure =
   | MissingPath
@@ -1815,40 +1682,16 @@ export interface UnsupportedPath extends BasePathFailure {
 ### `editor.ts`
 
 ```ts
-import type {
-  ExpressionCapture,
-  NodeCapture,
-  ObjectLikeCapture,
-} from "@comorph/types";
-import {
-  getCurrentEditSession,
-} from "@comorph/edit";
-import type {
-  ObjectPathInput,
-} from "./path";
-import {
-  stringifyObjectPath,
-} from "./path";
-import type {
-  PathTakeResult,
-  TakenValue,
-} from "./result";
-import {
-  createPathFailure,
-  createTakenValue,
-} from "./result";
-import type {
-  ObjectPolicyInput,
-} from "./policy";
+import type { ExpressionCapture, NodeCapture, ObjectLikeCapture } from "@comorph/types";
+import { getCurrentEditSession } from "@comorph/edit";
+import type { ObjectPathInput } from "./path";
+import { stringifyObjectPath } from "./path";
+import type { PathTakeResult, TakenValue } from "./result";
+import { createPathFailure, createTakenValue } from "./result";
+import type { ObjectPolicyInput } from "./policy";
 
 export type AssignableValue =
-  | TakenValue
-  | ExpressionCapture
-  | NodeCapture
-  | string
-  | number
-  | boolean
-  | null;
+  TakenValue | ExpressionCapture | NodeCapture | string | number | boolean | null;
 
 export interface ObjectSetOptions {
   overwrite?: boolean;
@@ -1859,17 +1702,9 @@ export interface ObjectEditor {
   get(path: ObjectPathInput): PathTakeResult;
   take(path: ObjectPathInput): PathTakeResult;
 
-  set(
-    path: ObjectPathInput,
-    value: AssignableValue,
-    options?: ObjectSetOptions,
-  ): void;
+  set(path: ObjectPathInput, value: AssignableValue, options?: ObjectSetOptions): void;
 
-  trySet(
-    path: ObjectPathInput,
-    value: AssignableValue,
-    options?: ObjectSetOptions,
-  ): PathSetResult;
+  trySet(path: ObjectPathInput, value: AssignableValue, options?: ObjectSetOptions): PathSetResult;
 
   remove(path: ObjectPathInput): PathRemoveResult;
   has(path: ObjectPathInput): PathHasResult;
@@ -1882,22 +1717,13 @@ export type PathSetResult =
   | { kind: "target-exists"; review(message?: string): never }
   | { kind: "unsupported"; review(message?: string): never };
 
-export type PathRemoveResult =
-  | { kind: "ok" }
-  | { kind: "missing" }
-  | { kind: "unsupported" };
+export type PathRemoveResult = { kind: "ok" } | { kind: "missing" } | { kind: "unsupported" };
 
-export type PathHasResult =
-  | { kind: "yes" }
-  | { kind: "no" }
-  | { kind: "unknown" };
+export type PathHasResult = { kind: "yes" } | { kind: "no" } | { kind: "unknown" };
 
 export class ObjectEditorImpl implements ObjectEditor {
   constructor(
-    private readonly input:
-      | ObjectLikeCapture
-      | ExpressionCapture
-      | NodeCapture,
+    private readonly input: ObjectLikeCapture | ExpressionCapture | NodeCapture,
     private readonly policy?: ObjectPolicyInput,
   ) {}
 
@@ -1909,11 +1735,7 @@ export class ObjectEditorImpl implements ObjectEditor {
     return this.resolvePath(path, true);
   }
 
-  set(
-    path: ObjectPathInput,
-    value: AssignableValue,
-    options?: ObjectSetOptions,
-  ): void {
+  set(path: ObjectPathInput, value: AssignableValue, options?: ObjectSetOptions): void {
     const result = this.trySet(path, value, options);
 
     if (result.kind !== "ok") {
@@ -1968,10 +1790,7 @@ export class ObjectEditorImpl implements ObjectEditor {
     return this.input.raw();
   }
 
-  private resolvePath(
-    path: ObjectPathInput,
-    take: boolean,
-  ): PathTakeResult {
+  private resolvePath(path: ObjectPathInput, take: boolean): PathTakeResult {
     const pathText = stringifyObjectPath(path);
 
     // TODO:
@@ -2036,21 +1855,9 @@ export class ObjectEditorImpl implements ObjectEditor {
 ### `runner.ts`
 
 ```ts
-import {
-  createCodemodContext,
-  TransformRegistry,
-  type CodemodModule,
-} from "@comorph/core";
-import {
-  EditSession,
-  isEditSignal,
-  signalToDiagnostic,
-  withEditSession,
-} from "@comorph/edit";
-import type {
-  CaptureMap,
-  SourceFile,
-} from "@comorph/types";
+import { createCodemodContext, TransformRegistry, type CodemodModule } from "@comorph/core";
+import { EditSession, isEditSignal, signalToDiagnostic, withEditSession } from "@comorph/edit";
+import type { CaptureMap, SourceFile } from "@comorph/types";
 import type { ParserAdapter } from "./runtime-context";
 import { findMatches } from "./matcher";
 
@@ -2075,9 +1882,7 @@ export interface RunFileResult {
   changed: boolean;
 }
 
-export async function runTransform(
-  options: RunTransformOptions,
-): Promise<RunTransformResult> {
+export async function runTransform(options: RunTransformOptions): Promise<RunTransformResult> {
   const registry = new TransformRegistry();
   const ctx = createCodemodContext(registry);
 
@@ -2098,11 +1903,7 @@ export async function runTransform(
     let output = inputFile.source;
 
     for (const transform of registry.transforms) {
-      const matches = findMatches(
-        sourceFile,
-        adapter,
-        transform.pattern,
-      );
+      const matches = findMatches(sourceFile, adapter, transform.pattern);
 
       for (const match of matches) {
         const whereCtx = {
@@ -2120,10 +1921,7 @@ export async function runTransform(
 
         try {
           withEditSession(session, () => {
-            const editCtx = createEditContext(
-              match.captures,
-              registry,
-            );
+            const editCtx = createEditContext(match.captures, registry);
 
             transform.transform(editCtx as any);
           });
@@ -2189,10 +1987,7 @@ function createEditContext<Captures extends CaptureMap>(
   } as Captures;
 }
 
-function reasonToSignal(
-  _kind: "skip" | "review" | "fail",
-  reason: unknown,
-): never {
+function reasonToSignal(_kind: "skip" | "review" | "fail", reason: unknown): never {
   throw reason;
 }
 
@@ -2239,21 +2034,13 @@ export interface SourcePatch {
 ```ts
 import type { SourcePatch } from "./patch";
 
-export function applyPatches(
-  source: string,
-  patches: readonly SourcePatch[],
-): string {
-  const sorted = [...patches].sort(
-    (a, b) => b.range.start - a.range.start,
-  );
+export function applyPatches(source: string, patches: readonly SourcePatch[]): string {
+  const sorted = [...patches].sort((a, b) => b.range.start - a.range.start);
 
   let output = source;
 
   for (const patch of sorted) {
-    output =
-      output.slice(0, patch.range.start) +
-      patch.replacement +
-      output.slice(patch.range.end);
+    output = output.slice(0, patch.range.start) + patch.replacement + output.slice(patch.range.end);
   }
 
   return output;
@@ -2266,14 +2053,8 @@ export function applyPatches(
 
 ```ts
 import type { EditCommand } from "@comorph/edit";
-import type {
-  SourceFile,
-  Diagnostic,
-} from "@comorph/types";
-import type {
-  AstAdapter,
-  SourceIndex,
-} from "@comorph/ast";
+import type { SourceFile, Diagnostic } from "@comorph/types";
+import type { AstAdapter, SourceIndex } from "@comorph/ast";
 import type { SourcePatch } from "./patch";
 
 export interface PatchPlannerContext<RawNode = unknown> {
@@ -2474,16 +2255,11 @@ review[patch.missing-span]
 ## 18. Public API 최종 이미지
 
 ```ts
-import {
-  codemod,
-  call,
-  capture,
-  object,
-  policy,
-} from "comorph";
+import { codemod, call, capture, object, policy } from "comorph";
 
 export default codemod("vite-config-migration", ({ files }) => {
-  files.ts()
+  files
+    .ts()
     .use(policy.balanced)
     .find(call`defineConfig(${capture.objectLike("config")})`)
     .where(({ defineConfig }) => {
@@ -2599,7 +2375,8 @@ Patch:
 import { codemod, call, capture } from "comorph";
 
 export default codemod("demo", ({ files }) => {
-  files.ts()
+  files
+    .ts()
     .find(call`foo(${capture("x")})`)
     .edit(({ x }) => {
       void x;

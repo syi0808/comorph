@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const jscodeshiftTransform = require("./transforms/jscodeshift.cts");
 const parser = createOxcParser();
 const j = jscodeshift.withParser("ts");
-const api = { j, jscodeshift: j, stats() { }, report() { } };
+const api = { j, jscodeshift: j, stats() {}, report() {} };
 const fileCounts = parseFileCounts(process.env.BENCH_FILES);
 
 for (const count of fileCounts) {

@@ -33,14 +33,14 @@ interface NodeCapture<RawNode = unknown> {
 
 ## Specialized captures
 
-| Type                 | Additional API                    |
+| Type | Additional API |
 | -------------------- | --------------------------------- | ---------- |
-| `ExpressionCapture`  | `expression()`                    |
-| `IdentifierCapture`  | `name()`, `rename()`, `binding()` |
-| `LiteralCapture`     | `value()`                         |
-| `NodeListCapture<T>` | `items`, `at(index)`              |
+| `ExpressionCapture` | `expression()` |
+| `IdentifierCapture` | `name()`, `rename()`, `binding()` |
+| `LiteralCapture` | `value()` |
+| `NodeListCapture<T>` | `items`, `at(index)` |
 | `OptionalCapture<T>` | `value: T                         | undefined` |
-| `ReferenceCapture`   | Binding and import operations     |
+| `ReferenceCapture` | Binding and import operations |
 
 `StatementCapture`, `DeclarationCapture`, and `ObjectLikeCapture` are branded node types used to narrow valid operations.
 

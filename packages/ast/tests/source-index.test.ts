@@ -8,7 +8,7 @@ describe("SourceIndex", () => {
       index.toPatchRange({
         start: 6,
         end: 11,
-        unit: "utf16-code-unit"
+        unit: "utf16-code-unit",
       }),
     ).toEqual({ start: 6, end: 11 });
     expect(index.text({ start: 6, end: 11 })).toBe("value");
@@ -17,17 +17,18 @@ describe("SourceIndex", () => {
   it("converts UTF-8 byte offsets to UTF-16 code units", () => {
     const source = "한😀x";
     const index = createSourceIndex(source);
-    expect(
-      index.toPatchRange({ start: 3, end: 7, unit: "utf8-byte" }),
-    ).toEqual({ start: 1, end: 3 });
+    expect(index.toPatchRange({ start: 3, end: 7, unit: "utf8-byte" })).toEqual({
+      start: 1,
+      end: 3,
+    });
     expect(index.text({ start: 1, end: 3 })).toBe("😀");
   });
 
   it("rejects offsets inside a UTF-8 code point", () => {
     const index = createSourceIndex("한");
-    expect(() =>
-      index.toPatchRange({ start: 1, end: 3, unit: "utf8-byte" }),
-    ).toThrow(/UTF-8 source boundary/);
+    expect(() => index.toPatchRange({ start: 1, end: 3, unit: "utf8-byte" })).toThrow(
+      /UTF-8 source boundary/,
+    );
   });
 
   it("finds line boundaries", () => {
@@ -39,12 +40,12 @@ describe("SourceIndex", () => {
 
   it("rejects invalid and reversed UTF-16 ranges", () => {
     const index = createSourceIndex("abc");
-    expect(() =>
-      index.toPatchRange({ start: -1, end: 1, unit: "utf16-code-unit" }),
-    ).toThrow(/Invalid UTF-16/);
-    expect(() =>
-      index.toPatchRange({ start: 2, end: 1, unit: "utf16-code-unit" }),
-    ).toThrow(/after end/);
+    expect(() => index.toPatchRange({ start: -1, end: 1, unit: "utf16-code-unit" })).toThrow(
+      /Invalid UTF-16/,
+    );
+    expect(() => index.toPatchRange({ start: 2, end: 1, unit: "utf16-code-unit" })).toThrow(
+      /after end/,
+    );
     expect(() => index.text({ start: 2, end: 1 })).toThrow(/after end/);
   });
 });

@@ -20,14 +20,7 @@ interface ObjectEditor {
   set(
     path: string | readonly string[],
     value:
-      | TakenValue
-      | ExpressionCapture
-      | NodeCapture
-      | NodeInput
-      | string
-      | number
-      | boolean
-      | null,
+      TakenValue | ExpressionCapture | NodeCapture | NodeInput | string | number | boolean | null,
     options?: {
       overwrite?: boolean;
       insert?: "preserve-order" | "first" | "last";

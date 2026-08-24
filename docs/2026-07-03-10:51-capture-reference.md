@@ -35,9 +35,7 @@ interface SemanticContext {
 ```ts
 files
   .ts()
-  .find(
-    call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`,
-  )
+  .find(call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`)
   .where(({ defineConfig }) => {
     return defineConfig.importedFrom("vite", "defineConfig");
   })
@@ -81,7 +79,7 @@ capture.reference<Name extends string>(
 사용 예시:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 이 경우 `where()` context:
@@ -113,11 +111,7 @@ export interface ReferenceCaptureOptions {
 
 ```ts
 export type ReferenceKind =
-  | "identifier"
-  | "member"
-  | "call-callee"
-  | "import-specifier"
-  | "export-specifier";
+  "identifier" | "member" | "call-callee" | "import-specifier" | "export-specifier";
 ```
 
 예시:
@@ -144,7 +138,7 @@ capture.reference("callee", {
 JS Profile에서는 다음을 shorthand로 취급한다.
 
 ```ts
-capture.reference("defineConfig")
+capture.reference("defineConfig");
 ```
 
 의미:
@@ -152,7 +146,7 @@ capture.reference("defineConfig")
 ```ts
 capture.reference("defineConfig", {
   expectedName: "defineConfig",
-})
+});
 ```
 
 즉, JS Profile에서 이 패턴은 `defineConfig`라는 identifier reference를 구조적으로 찾고, 동시에 `where()` context에 `defineConfig: ReferenceCapture`를 제공한다.
@@ -166,22 +160,13 @@ capture.reference("defineConfig", {
 현재 capture type은 대략 다음 범위다.
 
 ```ts
-type CaptureType =
-  | "expression"
-  | "node"
-  | "object-like"
-  | "optional";
+type CaptureType = "expression" | "node" | "object-like" | "optional";
 ```
 
 여기에 `"reference"`를 추가한다.
 
 ```ts
-export type CaptureType =
-  | "expression"
-  | "node"
-  | "object-like"
-  | "optional"
-  | "reference";
+export type CaptureType = "expression" | "node" | "object-like" | "optional" | "reference";
 ```
 
 ---
@@ -189,8 +174,7 @@ export type CaptureType =
 ## 3.2 ReferenceCapture
 
 ```ts
-export interface ReferenceCapture<RawNode = unknown>
-  extends NodeCapture<RawNode> {
+export interface ReferenceCapture<RawNode = unknown> extends NodeCapture<RawNode> {
   readonly referenceBrand: true;
 
   name(): string;
@@ -228,15 +212,7 @@ ReferenceCapture는 replaceWith/remove를 지원할 수 있지만,
 
 ```ts
 export type BindingKind =
-  | "import"
-  | "const"
-  | "let"
-  | "var"
-  | "function"
-  | "class"
-  | "parameter"
-  | "global"
-  | "unknown";
+  "import" | "const" | "let" | "var" | "function" | "class" | "parameter" | "global" | "unknown";
 ```
 
 ```ts
@@ -262,10 +238,7 @@ export interface BindingReference<RawNode = unknown> {
 ## 3.4 ImportBinding
 
 ```ts
-export type ImportBindingKind =
-  | "default"
-  | "named"
-  | "namespace";
+export type ImportBindingKind = "default" | "named" | "namespace";
 ```
 
 ```ts
@@ -343,7 +316,7 @@ export interface Pattern<Captures extends CaptureMap = CaptureMap> {
 `reference`도 capture map에 포함한다.
 
 ```ts
-capture.reference("defineConfig")
+capture.reference("defineConfig");
 ```
 
 는 다음 capture map을 만든다.
@@ -360,7 +333,7 @@ capture.reference("defineConfig")
 Pattern<{
   defineConfig: ReferenceCapture;
   config: ObjectLikeCapture;
-}>
+}>;
 ```
 
 ---
@@ -369,21 +342,13 @@ Pattern<{
 
 ```ts
 export interface CaptureApi {
-  <Name extends string>(
-    name: Name,
-  ): Capture<Name, ExpressionCapture>;
+  <Name extends string>(name: Name): Capture<Name, ExpressionCapture>;
 
-  node<Name extends string>(
-    name: Name,
-  ): Capture<Name, NodeCapture>;
+  node<Name extends string>(name: Name): Capture<Name, NodeCapture>;
 
-  expression<Name extends string>(
-    name: Name,
-  ): Capture<Name, ExpressionCapture>;
+  expression<Name extends string>(name: Name): Capture<Name, ExpressionCapture>;
 
-  objectLike<Name extends string>(
-    name: Name,
-  ): Capture<Name, ObjectLikeCapture>;
+  objectLike<Name extends string>(name: Name): Capture<Name, ObjectLikeCapture>;
 
   reference<Name extends string>(
     name: Name,
@@ -397,8 +362,7 @@ export interface CaptureApi {
 ## 4.4 Inference 예시
 
 ```ts
-const pattern =
-  call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
+const pattern = call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 추론 결과:
@@ -407,13 +371,14 @@ const pattern =
 Pattern<{
   defineConfig: ReferenceCapture;
   config: ObjectLikeCapture;
-}>
+}>;
 ```
 
 따라서:
 
 ```ts
-files.ts()
+files
+  .ts()
   .find(pattern)
   .where(({ defineConfig, config }) => {
     defineConfig.importedFrom("vite", "defineConfig");
@@ -442,12 +407,7 @@ files.ts()
 Core trait:
 
 ```ts
-type NodeTrait =
-  | "reference-like"
-  | "binding-like"
-  | "identifier"
-  | "call-like"
-  | "member-like";
+type NodeTrait = "reference-like" | "binding-like" | "identifier" | "call-like" | "member-like";
 ```
 
 ---
@@ -482,7 +442,7 @@ JS Profile v1 지원:
 예시:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 매칭 대상:
@@ -521,15 +481,15 @@ matcher 동작:
 ## 5.4 expectedName 없는 reference
 
 ```ts
-call`${capture.reference("callee", { kind: "call-callee" })}(${capture.objectLike("config")})`
+call`${capture.reference("callee", { kind: "call-callee" })}(${capture.objectLike("config")})`;
 ```
 
 이 패턴은 모든 call callee를 capture할 수 있다.
 
 ```ts
-defineConfig({})
-createConfig({})
-foo({})
+defineConfig({});
+createConfig({});
+foo({});
 ```
 
 이후 `where()`에서 semantic guard로 거른다.
@@ -573,10 +533,9 @@ export interface SemanticContext {
 `WhereContext`는 capture map만 기반으로 만든다.
 
 ```ts
-export type WhereContext<Captures extends CaptureMap> =
-  Captures & {
-    symbols: SymbolContext;
-  };
+export type WhereContext<Captures extends CaptureMap> = Captures & {
+  symbols: SymbolContext;
+};
 ```
 
 `symbols`는 escape hatch다.
@@ -611,8 +570,7 @@ escape hatch:
 `edit()` context도 capture map을 그대로 받는다.
 
 ```ts
-export type EditContext<Captures extends CaptureMap> =
-  Captures & EditControlContext;
+export type EditContext<Captures extends CaptureMap> = Captures & EditControlContext;
 ```
 
 따라서 `ReferenceCapture`도 edit에서 접근 가능하다.
@@ -664,7 +622,7 @@ defineConfig({});
 ```
 
 ```ts
-defineConfig.importedFrom("vite", "defineConfig") === true
+defineConfig.importedFrom("vite", "defineConfig") === true;
 ```
 
 ---
@@ -678,7 +636,7 @@ dc({});
 ```
 
 ```ts
-dc.importedFrom("vite", "defineConfig") === true
+dc.importedFrom("vite", "defineConfig") === true;
 ```
 
 이 케이스를 지원하려면 다음 pattern이 더 적절하다.
@@ -686,7 +644,7 @@ dc.importedFrom("vite", "defineConfig") === true
 ```ts
 call`${capture.reference("callee", {
   kind: "call-callee",
-})}(${capture.objectLike("config")})`
+})}(${capture.objectLike("config")})`;
 ```
 
 ```ts
@@ -706,8 +664,8 @@ defineConfig({});
 ```
 
 ```ts
-defineConfig.importedFrom("vite", "defineConfig") === false
-defineConfig.importedFrom("vite", "foo") === true
+defineConfig.importedFrom("vite", "defineConfig") === false;
+defineConfig.importedFrom("vite", "foo") === true;
 ```
 
 ---
@@ -721,8 +679,8 @@ defineConfig({});
 ```
 
 ```ts
-defineConfig.importedAsDefaultFrom("vite") === true
-defineConfig.importedFrom("vite", "defineConfig") === false
+defineConfig.importedAsDefaultFrom("vite") === true;
+defineConfig.importedFrom("vite", "defineConfig") === false;
 ```
 
 ---
@@ -741,9 +699,9 @@ function demo() {
 안쪽 call의 reference:
 
 ```ts
-defineConfig.importedFrom("vite", "defineConfig") === false
-defineConfig.isLocalBinding() === true
-defineConfig.isShadowed() === true
+defineConfig.importedFrom("vite", "defineConfig") === false;
+defineConfig.isLocalBinding() === true;
+defineConfig.isShadowed() === true;
 ```
 
 ---
@@ -757,7 +715,7 @@ defineConfig.isShadowed() === true
 JS Profile에서는 다음을 기본값으로 한다.
 
 ```ts
-capture.reference("defineConfig")
+capture.reference("defineConfig");
 ```
 
 의미:
@@ -765,7 +723,7 @@ capture.reference("defineConfig")
 ```ts
 capture.reference("defineConfig", {
   expectedName: "defineConfig",
-})
+});
 ```
 
 즉:
@@ -786,7 +744,7 @@ alias까지 폭넓게 처리하려면 expectedName을 지정하지 않는다.
 ```ts
 capture.reference("callee", {
   kind: "call-callee",
-})
+});
 ```
 
 그리고 semantic guard로 처리한다.
@@ -827,13 +785,13 @@ import alias까지 지원해야 하는 migration:
 금지:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("defineConfig")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("defineConfig")})`;
 ```
 
 금지:
 
 ```ts
-call`${capture.reference("x")}(${capture.expression("x")})`
+call`${capture.reference("x")}(${capture.expression("x")})`;
 ```
 
 금지:
@@ -847,13 +805,13 @@ call`${ref}(${ref})`;
 허용:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 허용:
 
 ```ts
-call`${capture.reference("callee")}(${capture.objectLike("config")})`
+call`${capture.reference("callee")}(${capture.objectLike("config")})`;
 ```
 
 ---
@@ -865,13 +823,13 @@ call`${capture.reference("callee")}(${capture.objectLike("config")})`
 JS Profile 예시:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 compile source:
 
 ```ts
-__COMORPH_CAPTURE_0__(__COMORPH_CAPTURE_1__)
+__COMORPH_CAPTURE_0__(__COMORPH_CAPTURE_1__);
 ```
 
 capture metadata:
@@ -891,7 +849,7 @@ capture metadata:
     captureType: "object-like",
     positionHint: "call-argument",
   },
-]
+];
 ```
 
 matcher는 placeholder node의 position과 capture metadata를 함께 보고 target node를 capture한다.
@@ -917,7 +875,7 @@ export type ReferencePositionHint =
 예시:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 position hint:
@@ -933,9 +891,7 @@ call-callee
 # 12. Runtime Capture 생성
 
 ```ts
-export class RuntimeReferenceCapture<RawNode>
-  implements ReferenceCapture<RawNode>
-{
+export class RuntimeReferenceCapture<RawNode> implements ReferenceCapture<RawNode> {
   readonly referenceBrand = true as const;
 
   constructor(
@@ -976,24 +932,19 @@ export class RuntimeReferenceCapture<RawNode>
   importedAsDefaultFrom(source: string): boolean {
     const importBinding = this.binding()?.importBinding();
 
-    return importBinding?.source === source &&
-      importBinding.kind === "default";
+    return importBinding?.source === source && importBinding.kind === "default";
   }
 
   importedAsNamespaceFrom(source: string): boolean {
     const importBinding = this.binding()?.importBinding();
 
-    return importBinding?.source === source &&
-      importBinding.kind === "namespace";
+    return importBinding?.source === source && importBinding.kind === "namespace";
   }
 
   isLocalBinding(): boolean {
     const kind = this.binding()?.kind();
 
-    return kind !== undefined &&
-      kind !== "import" &&
-      kind !== "global" &&
-      kind !== "unknown";
+    return kind !== undefined && kind !== "import" && kind !== "global" && kind !== "unknown";
   }
 
   isGlobal(): boolean {
@@ -1131,7 +1082,7 @@ Acceptance:
 Acceptance:
 
 ```ts
-call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`
+call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`;
 ```
 
 matches:
@@ -1167,13 +1118,13 @@ dc({});
 matches:
 
 ```ts
-call`${capture.reference("callee", { kind: "call-callee" })}(${capture.objectLike("config")})`
+call`${capture.reference("callee", { kind: "call-callee" })}(${capture.objectLike("config")})`;
 ```
 
 and:
 
 ```ts
-callee.importedFrom("vite", "defineConfig") === true
+callee.importedFrom("vite", "defineConfig") === true;
 ```
 
 ---
@@ -1224,9 +1175,9 @@ function demo() {
 inside call:
 
 ```ts
-defineConfig.importedFrom("vite", "defineConfig") === false
-defineConfig.isLocalBinding() === true
-defineConfig.isShadowed() === true
+defineConfig.importedFrom("vite", "defineConfig") === false;
+defineConfig.isLocalBinding() === true;
+defineConfig.isShadowed() === true;
 ```
 
 ---
@@ -1249,9 +1200,7 @@ files
 ```ts
 files
   .ts()
-  .find(
-    call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`,
-  )
+  .find(call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`)
   .where(({ defineConfig }) => {
     return defineConfig.importedFrom("vite", "defineConfig");
   });
@@ -1308,9 +1257,7 @@ capture.reference("defineConfig")
 ```ts
 files
   .ts()
-  .find(
-    call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`,
-  )
+  .find(call`${capture.reference("defineConfig")}(${capture.objectLike("config")})`)
   .where(({ defineConfig }) => {
     return defineConfig.importedFrom("vite", "defineConfig");
   })

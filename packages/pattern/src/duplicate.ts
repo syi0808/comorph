@@ -10,7 +10,7 @@ export class DuplicateCaptureNameError extends Error {
       code: "capture.duplicate-name",
       severity: "failed",
       message: this.message,
-      confidence: "unsafe"
+      confidence: "unsafe",
     };
   }
 }
